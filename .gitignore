@@ -13,3 +13,10 @@ reviewed-plan.json
 quarantine-map.json
 backup-manifest.json
 settings.safe.json
+.ruff_cache/
+audit.json
+review.html
+result.html
+claude-selection.json
+vault.json
+full-backup/

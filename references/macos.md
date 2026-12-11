@@ -6,7 +6,7 @@
 - native 常见：`~/.local/bin/claude`、`~/.local/share/claude`、`~/.local/state/claude`。
 - Code：`~/.claude`、`~/.claude.json`、实际 `CLAUDE_CONFIG_DIR`；有自定义目录时还检查默认目录的旧数据，但不自动删除旧根。
 - 枚举 `/Applications`、`~/Applications` 的 `.app/Contents/Info.plist` 确认 bundle ID/产品；符号链接不跟随删除目标。
-- `~/Library/{Application Support,Caches,Preferences,Logs,Saved Application State,HTTPStorages,WebKit}` 按已确认 app name/bundle ID 定位。`Claude-3p` 只是本次遇到的 fork，助手候选仍需验证。
+- `~/Library/{Application Support,Caches,Preferences,Logs,Saved Application State,HTTPStorages,WebKit}` 按已确认 app name/bundle ID 定位。`Claude-3p` 只是本次遇到的 fork，v2 已从自动候选中排除。
 - `ps -axo pid=,comm=` 只输出 PID/程序路径，避免完整命令行中的凭据。
 - 定位 shell 别名和专属变量，敏感值不输出；共享 `~/.local/bin` PATH 保留。
 

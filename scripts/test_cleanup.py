@@ -1,5 +1,6 @@
 """Isolated synthetic filesystem tests; never inspect real user configuration."""
 import copy
+from contextlib import closing
 import importlib.util
 import json
 import os
@@ -206,14 +207,14 @@ class CleanupTests(unittest.TestCase):
         kept = ['other.extension', 'anthropic.claude-code-extra',
                 'secret://' + json.dumps({'extensionId': 'other.extension', 'key': 'anthropic.claude-code'})]
         removed = ['Anthropic.claude-code', secret]
-        with sqlite3.connect(str(db)) as c:
+        with closing(sqlite3.connect(str(db))) as c, c:
             c.execute('CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value BLOB)')
             c.executemany('INSERT INTO ItemTable VALUES (?,?)', [(k, 'DO_NOT_PRINT_VALUE') for k in kept + removed])
         preview = cleanup.editor_state(self.ctx)
         self.assertEqual(preview['matches'][0]['records'], 2)
         actual = cleanup.editor_state(self.ctx, True, True)
         self.assertEqual(actual['errors'], [])
-        with sqlite3.connect(str(db)) as c:
+        with closing(sqlite3.connect(str(db))) as c, c:
             remaining = [r[0] for r in c.execute('SELECT key FROM ItemTable')]
         self.assertEqual(set(remaining), set(kept))
         self.assertNotIn('DO_NOT_PRINT_VALUE', json.dumps(actual))

@@ -28,3 +28,9 @@ macOS 实践覆盖：native、Claude-3p 数据/虚拟机、VS Code 注册/目录
 | 面向 macOS，固定默认配置根 | 保留 Windows 原生路径和既有自定义根保护；WSL 仍需独立审查 |
 
 改进为独立实现，没有复制外部脚本。隔离测试验证了设置保留、隔离移动失败不丢数据、native 版本路径识别及备份后重启保护；不等价于 Windows 实机验收或对外部项目的完整安全认证。
+
+## 2.0 设计参考
+
+基于 [javenhub/claude-local-cleanup](https://github.com/javenhub/claude-local-cleanup/tree/07082146ad32e2c92409f6b39324074eff69bb37) 升级。参考 [Pluviobyte/claude-ban-clean](https://github.com/Pluviobyte/claude-ban-clean/tree/3b1698030aace5bbd1ae27df48b4906331d161ab) 的范围区分、账号字段和备份复核思路。v2 使用独立的选择清单、目录树摘要、离线 HTML 和批次恢复实现。执行时无需安装参考技能。
+
+macOS 实机只读检查识别到 Cache 指向同级 Cache.noindex 的布局。应用版本与发行渠道会影响实际文件，按本机结果处理。Windows 仍需实机验证。

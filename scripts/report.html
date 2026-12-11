@@ -1,0 +1,992 @@
+<!doctype html>
+<html lang="zh-CN" data-view="@@KIND@@">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Claude Local Cleanup</title>
+<style>
+:root {
+  --bg: #f5f4f0; --well: #eceae4; --surface: #ffffff; --line: #e2dfd7; --line-strong: #cbc6bb;
+  --ink: #1c1b18; --ink-2: #5a574f; --ink-3: #858178;
+  --accent: #1f5c4e; --accent-hover: #17473c; --accent-soft: #ebf3f0;
+  --safe: #246348; --safe-bg: #eaf4ee; --safe-line: #c4dfd0;
+  --warn: #94580b; --warn-bg: #fdf4e3; --warn-line: #ebd5ab;
+  --danger: #b42823; --danger-hover: #921e1a; --danger-bg: #fdf0ef; --danger-line: #efc4c1;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+  color: var(--ink); background: var(--bg); accent-color: var(--accent);
+}
+* { box-sizing: border-box; }
+body, h1, h2, h3, p, ul { margin: 0; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+/* 顶部原生工具栏 */
+.topbar {
+  position: sticky; top: 0; z-index: 20; height:58px; padding:0 24px;
+  display: flex; align-items: center; justify-content: space-between; gap:20px;
+  background: rgba(245, 244, 240, .92); backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 15px; letter-spacing: -.01em; }
+.brand-mark {
+  width: 22px; height: 17px; border-radius: 4px; border: 1.75px solid var(--accent); position: relative; flex: none;
+  box-shadow: inset 0 4px 0 -2px var(--accent-soft);
+}
+.brand-mark::before {
+  content: ""; position: absolute; left: -1.75px; top: -5px; width: 9px; height: 4px;
+  border: 1.75px solid var(--accent); border-bottom: 0; border-radius: 3px 3px 0 0;
+}
+.top-meta { color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.top-actions { display: flex; align-items: center; gap: 8px; }
+.vault-pill {
+  display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px; border-radius: 999px;
+  background: var(--safe-bg); border: 1px solid var(--safe-line); color: var(--safe);
+  font-size: 12px; font-weight: 600; text-decoration: none;
+}
+.vault-pill::before {
+  content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--safe);
+  box-shadow: 0 0 0 3px rgba(36, 99, 72, .18);
+}
+
+/* 三栏应用壳层 */
+.shell {margin:0 auto; display:grid; align-items:start}
+.sidebar {
+  position: sticky; top:58px; height:calc(100vh - 58px); overflow-y: auto;
+  padding: 18px 12px; background: var(--well); border-right: 1px solid var(--line);
+}
+.nav-label { font-size: 11px; font-weight: 650; color: var(--ink-3); padding: 12px 10px 6px; letter-spacing: .04em; }
+.nav-item {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 7px 10px; border: 0; border-radius: 7px; background: transparent; cursor: pointer;
+  color: var(--ink-2); font: inherit; font-size: 13px; text-align: left; text-decoration: none;
+}
+.nav-item:hover { background: rgba(28, 27, 24, .05); color: var(--ink); }
+.nav-item[aria-current="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(28, 27, 24, .06); }
+.nav-item .nav-val { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+
+/* 主工作区 & 存储/保护视觉仪 */
+.workspace {padding:25px 28px 75px; min-width:0}
+.vault-strip {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  padding: 16px 18px; margin-bottom: 18px;
+}
+.vault-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+.vault-head h2 { font-size: 14px; font-weight: 650; }
+.vault-total { font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.disk-bar {
+  display:flex; overflow:hidden; margin-top:10px; height:16px; border-radius:5px; gap:3px;
+}
+.disk-seg { min-width: 6px; border-radius: 4px; background: var(--tone, #2d6a5b); transition: flex-grow .25s ease; }
+
+.disk-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 10px; font-size: 12px; color: var(--ink-2); }
+.disk-legend span { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.disk-legend i { width: 8px; height: 8px; border-radius: 2px; background: var(--tone); display: inline-block; }
+.shield-bar {
+  margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line);
+  display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--safe);
+}
+
+/* 登录信息专清区（双按钮 + 客户端分段器） */
+.login-card {
+  background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--danger);
+  border-radius: 12px; padding: 16px 18px; margin-bottom: 22px;
+}
+.login-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+.seg-control { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--well); border: 1px solid var(--line); }
+.seg-control button {
+  border: 0; background: transparent; padding: 4px 10px; border-radius: 6px;
+  font-size: 12.5px; font-weight: 500; color: var(--ink-2); cursor: pointer;
+}
+.seg-control button[aria-pressed="true"] {
+  background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(28, 27, 24, .08);
+}
+.diff-pair {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 12px 0;
+  padding: 10px 12px; border-radius: 8px; background: var(--bg); font-size: 12.5px;
+}
+.diff-pair h3 { font-size: 12px; color: var(--ink-2); margin-bottom: 3px; }
+.diff-pair .keep h3 { color: var(--safe); }
+.login-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* 紧凑账本列表行 */
+.group-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 20px 0 8px; }
+.group-head h2 { font-size: 14px; font-weight: 650; display: flex; align-items: center; gap: 8px; }
+.group-sum { font-family: var(--mono); font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.ledger { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.group-note { padding: 8px 14px; font-size: 12.5px; color: var(--ink-2); background: var(--bg); border-bottom: 1px solid var(--line); }
+.row { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 12px; padding: 11px 14px; align-items: start; }
+.row + .row { border-top: 1px solid var(--line); }
+.row:has(input:enabled) { cursor: pointer; }
+.row:has(input:enabled):hover { background: #faf9f6; }
+.row:has(input:checked) { background: var(--accent-soft); }
+.row:has(input:disabled) { opacity: .48; background: var(--bg); cursor: not-allowed; }
+.row input[type="checkbox"] { width: 16px; height: 16px; margin-top: 2px; }
+.row-main { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.row-title { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; min-width: 0; font-weight: 600; }
+.row-size { font-family: var(--mono); font-size: 13px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.row-path {
+  margin-top: 2px; font-family: var(--mono); font-size: 12px; color: var(--ink-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.row-extra { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 12.5px; color: var(--ink-2); }
+.risk { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 4px; }
+.risk.low { background: var(--safe-bg); color: var(--safe); }
+.risk.medium { background: var(--warn-bg); color: var(--warn); }
+.risk.high { background: var(--danger-bg); color: var(--danger); }
+
+/* 右栏备份执行台与按钮体系 */
+.inspector {
+  position: sticky; top:58px; height:calc(100vh - 58px); overflow-y: auto;
+  padding:27px 20px 45px; background: var(--surface); border-left: 1px solid var(--line);
+}
+.kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px 0 14px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+.kpi-grid small { display: block; font-size: 12px; color: var(--ink-3); }
+.kpi-grid strong { font-size: 22px; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.rule-banner {
+  padding: 9px 11px; border-radius: 8px; margin-bottom: 12px; font-size: 12.5px;
+  background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--warn);
+}
+.rule-banner:empty { display: none; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line-strong);
+  background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.btn:not(:disabled):hover { background: var(--bg); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn-primary:not(:disabled):hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn-danger { color: var(--danger); border-color: var(--danger-line); background: var(--danger-bg); }
+.btn-danger:not(:disabled):hover { border-color: var(--danger); }
+.btn-destructive { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn-destructive:not(:disabled):hover { background: var(--danger-hover); }
+.inspector .btn { width: 100%; margin-top: 10px; padding: 9px 12px; }
+.btn-hint { display: block; margin-top: 4px; font-size: 12px; color: var(--ink-3); }
+
+html {scroll-padding-top:70px}
+body {overflow-wrap:anywhere; font-variant-numeric:tabular-nums; -webkit-font-smoothing:antialiased}
+button, input {font:inherit; color:inherit; margin:0; cursor:pointer}
+button:disabled, input:disabled {cursor:not-allowed}
+button:not(:disabled):active {transform:translateY(1px)}
+button {background:none; border:none; padding:0}
+h1 {font-size:24px; letter-spacing:-.04em; line-height:1.35}
+h2 {font-size:16px; font-weight:650}
+h3 {font-size:13px}
+small {font-size:12px; color:var(--ink-2)}
+ul {padding-left:18px}
+li + li {margin-top:6px}
+svg {display:block; width:17px; height:17px; flex:none; fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round}
+summary {cursor:pointer; color:var(--accent); font-size:13px; font-weight:550}
+details[open] > summary {margin-bottom:8px}
+details, .note {font-size:13px; color:var(--ink-2)}
+#toolbar {margin-left:auto}
+.brand {white-space:nowrap; font-size:16px}
+.brand-mark {margin-top:4px}
+.top-meta, .nav-item .nav-val, .nav-label, .row-path, .kpi-grid small, .btn-hint {color:#706d64}
+.vault-pill {margin-right:10px}
+.top-actions .btn {padding:6px 11px}
+.shell {max-width:1550px; grid-template-columns:224px minmax(0,1fr) 305px; min-height:calc(100vh - 58px)}
+.sidebar {display:flex; flex-direction:column; gap:3px; padding-top:12px}
+.nav-item {justify-content:flex-start; padding-block:10px; font-size:14px; gap:10px}
+.nav-item .nav-val {margin-left:auto; font-size:11.5px}
+.nav-item[aria-current="true"] {color:var(--accent)}
+.nav-label {margin-top:12px; font-size:12px}
+.nav-label:first-child {margin-top:0}
+.nav-foot {margin-top:auto; display:flex; gap:8px; align-items:center; padding:18px 10px 4px; color:var(--ink-2)}
+.nav-foot span {font:12px var(--mono)}
+#description {font-size:13px; color:var(--warn); margin-bottom:16px}
+#viewCount {font-size:13px; color:var(--ink-2)}
+.vault-head {margin-bottom:16px}
+.vault-total {font-size:18px; color:var(--ink); letter-spacing:-.04em}
+.vault-strip {padding:15px 19px 16px}
+.disk-seg {border-radius:2px; min-width:4px; overflow:hidden}
+.disk-seg:before {content:""; display:block; height:100%; width:var(--selection,0%); background:repeating-linear-gradient(-45deg,transparent 0 4px,#ffffff60 4px 7px)}
+.disk-legend {font-size:12px; gap:6px 15px}
+.login-card {border-left-color:#bd6453; padding:17px 19px; margin-bottom:25px}
+.login-top {margin-bottom:10px}
+.login-top .title,.actions,.intro,.title-line {display:flex; align-items:center; flex-wrap:wrap; gap:8px}
+.login-top h2 {font-size:17px}
+.seg-control button {font-size:13px; padding:5px 11px}
+.resetLine {color:var(--ink-2); font-size:13px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:space-between}
+.resetLine b {font-size:12px; font-weight:500; white-space:nowrap}
+.loginWarning {font-size:13px; color:var(--warn); margin:3px 0 11px}
+.diff-pair {padding:12px 13px; color:var(--ink-2); font-size:13px}
+.diff-pair h3 {font-size:13px; color:var(--ink)}
+.diff-pair>div+div {border-left:1px solid var(--line); padding-left:15px}
+.login-actions {gap:10px; margin:14px 0}
+.login-actions button {padding:9px 14px; font-size:14px}
+.resetPane details {margin-top:7px}
+.change {padding:5px 10px; border-left:2px solid var(--line); margin:5px 0}
+.manual p {margin:5px 0}
+.group-head {margin-top:21px; flex-wrap:wrap}
+.group-head h2 {font-size:16px}
+.group-note {background:#faf9f6}
+.row {position:relative; padding:12px 15px; gap:11px}
+.row input {align-self:start; border-radius:4px}
+.entry-content {min-width:0}
+.entry-label,.row-sub {display:block; min-width:0}
+label.entry-label {cursor:pointer}
+.row-main,.row-sub {padding-right:58px}
+.vault-strip .row-main,.inspector .row-main {padding:0}
+.row-sub {display:flex; align-items:center; margin-top:3px; gap:14px}
+.row-sub small {white-space:nowrap; margin-left:auto}
+.row-path {min-width:0; margin:0}
+.row-title small {font-weight:400}
+.row-size {font-size:13px}
+.row-detail>summary {position:absolute; right:14px; top:13px; list-style:none; font-size:12px}
+.row-detail>summary::-webkit-details-marker {display:none}
+.row-detail>summary:after {display:inline-block; content:""; width:5px; height:5px; border:solid currentColor; border-width:1.4px 1.4px 0 0; transform:rotate(45deg); margin:0 3px 1px 5px}
+.row-detail[open]>summary:after {transform:rotate(135deg)}
+.row-extra p {margin-top:5px}
+.path {display:block; font:12px/1.6 var(--mono); overflow-wrap:anywhere; white-space:pre-wrap; color:var(--ink-2)}
+.detail,.caution {margin-top:5px; font-size:13px; color:var(--ink-2)}
+.caution,.danger {color:var(--danger)}
+.inspector {min-width:0}
+.inspector h2 {font-size:16px}
+.text-button {color:var(--accent); font-size:13px}
+.text-button:disabled {color:#99978e}
+.kpi-grid {margin-top:7px; padding-bottom:19px}
+.kpi-grid strong {font-size:21px; margin-top:2px; display:block; letter-spacing:-.03em}
+.kpi-grid>div:first-child strong {color:var(--accent)}
+#chosen {margin-bottom:13px}
+#chosenList {max-height:215px; overflow:auto; padding-left:17px}
+#methods small {display:block; margin:4px 0 5px; line-height:1.5}
+#methods .btn {font-size:14px}
+.empty-state {margin:16px 0 22px; text-align:center; font-size:13px; padding:14px 12px 20px; color:var(--ink-2)}
+.empty-state strong {font-size:14px; display:block; margin:10px 0 5px; color:var(--ink)}
+.empty-state p {max-width:207px; margin:auto}
+.empty-state .text-button {font-weight:600; margin-top:12px}
+.tray-art {position:relative; width:80px; height:68px; margin:auto}
+.tray-art:before,.tray-art:after,.tray-art i {content:"";position:absolute; width:47px; height:49px; border:1px solid #9cb2a8; border-radius:7px; left:16px; top:6px; background:#f3f7f4; transform:rotate(-12deg); box-shadow:0 2px 4px #163c300e}
+.tray-art i {transform:rotate(8deg); left:24px; top:8px; background:#fff}
+.tray-art i:before {content:""; position:absolute; width:24px; height:1.5px; background:#87a599; left:9px; top:11px; box-shadow:0 6px #87a599,0 12px #87a599}
+.tray-art:after {width:64px; height:24px; left:8px; top:37px; transform:none; background:#d4e6dd; border-color:#84a598; box-shadow:inset 0 3px #eaf3ef,0 4px 8px #153a2f10}
+#alerts {margin:21px 0 16px; padding-top:18px; border-top:1px solid var(--line)}
+#alerts:empty {display:none}
+.shield-bar {margin:0 0 8px; border:none; padding:0; font-weight:600; font-size:14px}
+.protection-text {font-size:13px; line-height:1.75; color:var(--ink-2)}
+#inspectLink {display:flex; gap:6px; align-items:center; margin-top:11px; color:var(--warn); font-size:13px}
+.riskGuide {border-top:1px solid var(--line); padding-top:16px}
+.riskGuide summary {color:var(--ink-2)}
+.jump {display:none}
+.notice,.sheet {background:white; padding:16px 18px; margin:14px 0; border:1px solid var(--line); border-radius:12px}
+.notice h2 {font-size:15px; margin-bottom:5px}
+.notice.warning {color:var(--warn); background:var(--warn-bg); border-color:var(--warn-line)}
+dialog {border:none; width:min(510px,94vw); max-height:88vh; overflow:auto; border-radius:18px; padding:24px; color:var(--ink); box-shadow:0 20px 80px #18231e38}
+dialog::backdrop {background:#19211f55; backdrop-filter:blur(3px)}
+dialog h2 {font-size:20px; margin-bottom:14px}
+dialog p {margin:9px 0}
+dialog ul {max-height:24vh; overflow-y:auto; background:var(--bg); padding:12px 14px 12px 30px; border-radius:8px; margin:13px 0}
+dialog .actions {justify-content:flex-end; margin-top:19px}
+dialog .actions button {padding:9px 15px}
+dialog[aria-busy=true] h2 {margin:0}
+#stopCheck {display:flex; gap:9px; align-items:baseline; margin:15px 0 0; padding-top:15px; border-top:1px solid var(--line); cursor:pointer}
+#stopCheck input {flex:none; width:16px; height:16px; margin:0; align-self:flex-start}
+.result {max-width:940px; margin:auto; padding:34px 24px 60px}
+.intro,.heading {display:flex; justify-content:space-between; align-items:center; margin:18px 0 12px}
+.result .stats {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:15px}
+.stats strong {display:block; font-size:21px}
+.record+.record {border-top:1px solid var(--line); margin-top:10px; padding-top:10px}
+#reportPath {margin-top:5px}
+@media(min-width:1550px) {.shell {border-inline:1px solid var(--line)}}
+@media(max-width:1190px) {.shell {grid-template-columns:200px minmax(0,1fr) 270px} .workspace {padding-inline:18px} .inspector {padding-inline:15px} .nav-item {font-size:13px; gap:7px}}
+@media(max-width:1080px) {
+  .shell {grid-template-columns:minmax(0,1fr) 270px; grid-template-rows:auto 1fr}
+  .sidebar {grid-column:1/-1; position:static; height:auto; flex-direction:row; padding:10px 16px; min-width:0; gap:6px}
+  .nav-item {flex:none; width:auto; white-space:nowrap; padding:8px 11px}
+  .nav-item .nav-val {display:none}
+  .sidebar {overflow-x:auto; scroll-snap-type:x proximity}
+  .nav-item {scroll-snap-align:start}
+  .nav-foot,.nav-label {display:none}
+  .top-meta {display:none}
+}
+@media(max-width:800px) {
+  .topbar {height:auto; min-height:56px; padding:11px 14px; gap:10px; flex-wrap:wrap}
+  .shell {display:block}
+  .workspace {padding:18px 14px 22px}
+  .inspector {position:static; height:auto; border-left:0; border-top:1px solid var(--line); padding:19px 18px 44px}
+  .jump {display:block; position:sticky; bottom:14px; margin:14px auto 0; width:fit-content; max-width:100%; padding:11px 21px; font-size:14px; color:#fff; background:var(--accent); text-decoration:none; border-radius:24px; box-shadow:0 3px 12px #1d3e3533}
+  .vault-pill {display:none}
+  .empty-state {display:none}
+  html {scroll-padding-top:105px}
+}
+@media(max-width:560px) {
+  .topbar {gap:9px; padding:11px 14px}
+  .brand {font-size:15px}
+  .top-actions .btn {padding:7px 10px; font-size:12px}
+  .top-actions svg {width:15px; height:15px}
+  #toolbar {margin-left:0}
+  .workspace {padding-inline:12px}
+  .seg-control {width:100%}
+  .seg-control button {flex:1}
+  .login-card,.vault-strip {padding:14px}
+  .login-actions {display:grid;grid-template-columns:1fr}
+  .login-actions .btn {width:100%}
+  .diff-pair {grid-template-columns:1fr;gap:10px}
+  .diff-pair>div+div {padding:0; border:0}
+  .row-main {flex-wrap:wrap; gap:3px}
+  .row-sub {gap:5px; flex-wrap:wrap; padding:0}
+  .row-path {max-width:100%}
+  .row-sub small {margin-left:0}
+  .row-size {font-size:12px}
+  .row {gap:9px; padding:12px}
+  .result {padding:17px 12px 45px}
+  .result .stats {grid-template-columns:1fr 1fr}
+  .disk-legend {gap:5px 10px}
+  .disk-legend span {font-size:11.5px}
+}
+@media print {.sidebar,.top-actions,.jump,button,.inspector {display:none} .shell {display:block} .topbar {position:static} .row {break-inside:avoid}}
+
+.outcome {display:inline-flex; gap:6px; align-items:center; font-weight:600; margin-bottom:8px; color:var(--safe)}
+.outcome.pending {color:var(--warn)}
+.result .intro p {color:var(--ink-2); margin-top:5px}
+.result .stats strong {margin-top:4px}
+.result .stats {border-top:3px solid var(--accent)}
+@media (max-width:1080px) {html[data-view="result"] .top-meta {display:block}}
+@media (max-width:560px) {html[data-view="result"] .top-meta {display:none}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="brand-mark" aria-hidden="true"></span>Claude 本地清理</div>
+  <span id="time" class="top-meta"></span>
+  <div id="toolbar" class="top-actions"></div>
+</header>
+<main>
+  <noscript>请用启用 JavaScript 的浏览器打开这份本地报告。</noscript>
+  <div id="main"></div>
+</main>
+<template id="scan">
+  <div id="tools" class="top-actions">
+    <button id="protectionLink" class="vault-pill">项目保护已开启</button>
+    <button id="quick" class="btn">仅选低风险缓存</button>
+  </div>
+  <div class="shell">
+    <nav id="overview" class="sidebar" aria-label="按类别筛选"></nav>
+    <div class="workspace">
+      <div class="vault-head">
+        <h1 id="pageTitle">清理概览</h1>
+        <span id="viewCount"></span>
+      </div>
+      <p id="description" hidden></p>
+      <section class="vault-strip" id="storage">
+        <div class="row-main"><h2>本地数据分布</h2><span class="vault-total" id="total"></span></div>
+        <div class="disk-bar" id="meter" aria-hidden="true"></div>
+        <div class="disk-legend" id="legend"></div>
+      </section>
+      <section id="environment" class="login-card" hidden>
+        <div class="login-top">
+          <div class="title"><h2>清理本地登录信息</h2><span class="risk high">高风险</span></div>
+          <div id="clients" class="seg-control" role="group" aria-label="选择要清理登录信息的客户端"></div>
+        </div>
+        <div id="environmentPanes"></div>
+      </section>
+      <div id="items"></div>
+      <section id="protected" hidden></section>
+      <a class="jump" href="#review" hidden></a>
+    </div>
+    <aside class="inspector" id="review" aria-label="核对所选项目" tabindex="-1">
+      <div class="row-main"><h2>自选清理</h2><button id="clear" class="text-button">清空选择</button></div>
+      <div class="kpi-grid">
+        <div><small id="count" aria-live="polite"></small><strong id="disk"></strong></div>
+        <div><small>磁盘可用</small><strong id="free"></strong></div>
+      </div>
+      <details id="chosen"><summary>查看已选项目和路径</summary><ul id="chosenList"></ul></details>
+      <p id="rule" role="status" class="rule-banner"></p>
+      <div id="methods"></div>
+      <section id="alerts"></section>
+      <details class="riskGuide">
+        <summary>数据删除风险如何判断？</summary>
+        <p>低风险内容可以重建。中风险可能丢失诊断信息或重置偏好。高风险涉及登录、历史或工作配置。这里衡量的是本机数据受影响的程度。</p>
+      </details>
+    </aside>
+  </div>
+</template>
+
+<template id="actionDialog">
+  <dialog id="confirmation" aria-labelledby="dialogTitle">
+    <h2 id="dialogTitle"></h2>
+    <div id="feedback" role="status"></div>
+    <label id="stopCheck"><input id="stopped" type="checkbox" autocomplete="off">我已完全退出 Claude Code 和桌面版，并停用相关扩展。</label>
+    <div class="actions">
+      <button id="cancel" class="btn">取消</button>
+      <button id="confirm" class="primary" disabled>确认清理</button>
+    </div>
+  </dialog>
+</template>
+<script id="data" type="application/json">@@PAYLOAD@@</script>
+<script>
+'use strict';
+const data = JSON.parse(document.getElementById('data').textContent);
+const byId = id => document.getElementById(id);
+const main = byId('main');
+const fmt = new Intl.NumberFormat('zh-CN', {maximumFractionDigits: 2});
+const modes = new Map([
+  ['env-reset','本地环境重置'],['cache','运行缓存'],['desktop-cache','桌面缓存'],['desktop-state','桌面状态'],['logs','日志'],['history','会话历史'],
+  ['account','账号字段'],['device-records','设备记录'],['reset','重置'],['uninstall','卸载'],['browser','浏览器']
+]);
+
+function bytes(value) {
+  if (!Number.isFinite(value) || value < 0) return '未知';
+  const units = ['B','KiB','MiB','GiB','TiB','PiB'];
+  let i = 0;
+  while (value >= 1024 && i < units.length - 1) { value /= 1024; i++; }
+  return fmt.format(value) + ' ' + units[i];
+}
+
+function add(parent, tag, text, cls) {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (text != null) el.textContent = text;
+  parent.append(el);
+  return el;
+}
+
+function notice(container, title, entries, warning = false) {
+  if (!entries?.length) return;
+  const box = add(container,'section',null,warning ? 'notice warning' : 'notice');
+  add(box,'h2',title);
+  const list = add(box,'ul');
+  for (const entry of entries) add(list,'li',entry);
+}
+
+function heading(container, label, count, danger = false) {
+  const row = add(container,'div',null,'heading');
+  add(row,'h2',label,danger ? 'danger' : '');
+  add(row,'small',count + ' 项');
+}
+
+function timestamp(value) {
+  const when = new Date(value);
+  return isNaN(when.getTime()) ? value : when.toLocaleString('zh-CN',{hour12:false});
+}
+
+const products = new Map([['code','Claude Code'],['desktop','桌面版'],['both','Claude Code 和桌面版']]);
+const loginWarning = '无法区分新旧账号，当前登录信息也会被清理，可能需要重新登录。';
+const live = data.live === true && document.documentElement.dataset.view === 'scan';
+
+function listTargets(list, items) {
+  list.replaceChildren();
+  for (const item of items) {
+    const label = item.mode === 'env-reset' ? '登录信息（' + products.get(item.product) + '）' : item.title;
+    const row = add(list,'li',label);
+    for (const path of item.targets || [item.path]) add(row,'bdi',path,'path');
+    if (item.keys?.length) add(row,'small','涉及字段　' + item.keys.join('、'));
+  }
+}
+
+const glyphs = {
+  all:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+  login:'M14 13a5.5 5.5 0 1 0-3-3l-8 8v3h4v-3h3v-3h2z M17 7h.1',
+  cache:'M3 7l9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4',
+  state:'M4 4h16q1 0 1 1v14q0 1-1 1H4q-1 0-1-1V5q0-1 1-1 M3 9h18 M9 9v11',
+  logs:'M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h5',
+  history:'M3 4v6h6 M3 10a9 9 0 1 1 1 7 M12 7v5l4 2',
+  accounts:'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M4 21a8 7 0 0 1 16 0',
+  danger:'M10.5 4q1.5-2.6 3 0L22 19q.5 1.5-1.5 1.5h-17Q1.5 20.5 2 19z M12 9v5 M12 17h.01',
+  protection:'M12 2l8 3v6q0 7-8 11Q4 18 4 11V5z M8.5 11.5l2.5 2.5 5-5',
+  review:'M3 5h18v14H3z M3 10h18 M7 14h4',
+  refresh:'M4 10a8 8 0 1 1 1 7 M4 4v6h6',
+  backup:'M3 8h18v13H3z M2 4h20v4H2z M9 12h6',
+  trash:'M3 6h18 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7',
+  tray:'M3 14l3-9h12l3 9v6H3z M3 14h5l2 3h4l2-3h5',
+  check:'M4 12l5 5L20 6'
+};
+
+function icon(name) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns,'svg');
+  svg.setAttribute('viewBox','0 0 24 24');
+  svg.setAttribute('aria-hidden','true');
+  const path = document.createElementNS(ns,'path');
+  path.setAttribute('d',glyphs[name]);
+  svg.append(path);
+  return svg;
+}
+
+function category(item) {
+  if (!item.selectable || item.mode === 'browser') return 'review';
+  if (['uninstall','reset'].includes(item.mode)) return 'danger';
+  if (['device-records','account'].includes(item.mode)) return 'accounts';
+  if (item.mode === 'desktop-state') return 'state';
+  if (item.mode === 'desktop-cache') return 'cache';
+  return item.mode;
+}
+
+const categories = {
+  cache:['运行缓存','#2d6a5b'], logs:['诊断日志','#4e6e8e'], history:['本地历史','#b68436'],
+  state:['窗口状态','#7a728a'], accounts:['账号与设备','#b8504b'],
+  danger:['重置与卸载'], review:['仅供核对']
+};
+
+function displayRow(sheet,item,options,refresh) {
+  const row = add(sheet,'div',null,'row');
+  const canSelect = item.selectable && item.mode !== 'browser' && modes.has(item.mode);
+  let input;
+  if (canSelect) {
+    input = add(row,'input');
+    input.type = 'checkbox';
+    input.autocomplete = 'off';
+    input.checked = false;
+    input.value = item.id;
+    input.id = 'check-' + options.length;
+    input.addEventListener('change',refresh);
+    options.push({item,input});
+  } else {
+    row.append(icon('protection'));
+  }
+  const content = add(row,'div',null,'entry-content');
+  const label = add(content,canSelect ? 'label' : 'div',null,'entry-label');
+  if (input) label.htmlFor = input.id;
+  const line = add(label,'span',null,'row-main');
+  const title = add(line,'span',null,'row-title');
+  add(title,'span',item.title);
+  if (['code','desktop'].includes(item.product) && !item.title.includes(products.get(item.product))) {
+    add(title,'small',products.get(item.product));
+  }
+  if (canSelect) add(line,'span',bytes(item.disk),'row-size');
+  const sub = add(label,'span',null,'row-sub');
+  if (item.mode !== 'browser') add(sub,'bdi',item.path,'row-path').title = item.path;
+  if (canSelect) add(sub,'small',fmt.format(item.files)+' 个文件');
+  if (!canSelect || item.risk === 'high') {
+    add(content,'p',item.detail,canSelect ? 'caution' : 'detail');
+  }
+  if (item.mode === 'browser') return;
+  const detail = add(content,'details',null,'row-detail');
+  const summary = add(detail,'summary','详情');
+  summary.setAttribute('aria-label','查看详情 · '+item.title);
+  const more = add(detail,'div',null,'row-extra');
+  for (const target of item.targets || [item.path]) add(more,'bdi',target,'path');
+  if (item.keys?.length) add(more,'p','字段　'+item.keys.join('、'));
+  if (canSelect) {
+    if (item.purpose) add(more,'p','用途　'+item.purpose);
+    if (item.risk !== 'high') add(more,'p','影响　'+item.detail);
+    add(more,'p','逻辑大小　'+bytes(item.size));
+    if (item.backup) add(more,'p',item.backup);
+  }
+}
+
+function navigation(environment, options, refresh) {
+  const nav = byId('overview');
+  const groups = new Map();
+  const links = [];
+  const segments = [];
+  function link(id,title,value) {
+    const a = add(nav,'a',null,'nav-item');
+    a.href = '#'+id;
+    a.dataset.viewId = id;
+    a.append(icon(id));
+    add(a,'span',title);
+    if (value) add(a,'small',value,'nav-val');
+    a.onclick = event => {
+      event.preventDefault();
+      show(id);
+    };
+    links.push(a);
+  }
+  function show(id) {
+    for (const a of links) a.setAttribute('aria-current',String(a.dataset.viewId === id));
+    const active = links.find(a=>a.dataset.viewId===id);
+    if (!active) return;
+    byId('pageTitle').textContent = id==='all' ? '清理概览' : active.querySelector('span').textContent;
+    byId('storage').hidden = id !== 'all' && !categories[id]?.[1];
+    document.querySelector('.vault-head').hidden = id !== 'all' && groups.has(id);
+    byId('environment').hidden = !environment.length || !['all','login'].includes(id);
+    byId('protected').hidden = id!=='protection';
+    for (const [key,block] of groups) block.hidden = id !== 'all' && key !== id;
+    byId('viewCount').textContent = id==='all' ? options.length+' 个可选项目' : '';
+    window.scrollTo(0,0);
+    if (nav.scrollWidth>nav.clientWidth) nav.scrollLeft=active.offsetLeft-nav.offsetLeft-10;
+  }
+  const list = data.items.filter(item => item.mode !== 'env-reset');
+  add(nav,'div','本机数据','nav-label');
+  link('all','清理概览');
+  if (environment.length) link('login','登录信息',environment[0].files+' 份');
+  add(nav,'div','自选清理','nav-label');
+  let total = 0;
+  for (const [key,[name,color]] of Object.entries(categories)) {
+    const items = list.filter(item=>category(item)===key);
+    if (!items.length) continue;
+    const sum = items.reduce((s,item)=>s+item.disk,0);
+    if (key==='review') add(nav,'div','检查与保护','nav-label');
+    link(key,name,color ? bytes(sum) : items.length+' 项');
+    if (color && sum) {
+      total += sum;
+      const segment = add(byId('meter'),'span',null,'disk-seg');
+      segment.style.setProperty('--tone',color);
+      segment.style.flexGrow=String(sum);
+      segment.title=name+' '+bytes(sum);
+      const legend = add(byId('legend'),'span');
+      add(legend,'i').style.setProperty('--tone',color);
+      add(legend,'span',name+' '+bytes(sum));
+      segments.push({key,segment,sum});
+    }
+    const block = add(byId('items'),'section',null,'group');
+    groups.set(key,block);
+    const head = add(block,'div',null,'group-head');
+    const heading = add(head,'h2',name);
+    const level = items.some(i=>i.risk==='high') ? 'high' : items.some(i=>i.risk==='medium') ? 'medium' : 'low';
+    if (key !== 'review') add(heading,'span',{high:'高风险',medium:'中风险',low:'低风险'}[level],'risk '+level);
+    add(head,'small',items.length+' 项'+(color?' · '+bytes(sum):''),'group-sum');
+    const sheet = add(block,'div',null,'ledger');
+    if (key!=='review' && items[0].backup && items.every(i=>i.backup === items[0].backup)) {
+      add(sheet,'p',items[0].backup,'group-note');
+    }
+    for (const item of items) displayRow(sheet,item,options,refresh);
+  }
+  link('protection','项目保护',data.warnings?.length ? data.warnings.length+' 条提示':'');
+  byId('protectionLink').onclick = () => show('protection');
+  byId('inspectLink').onclick = () => show('protection');
+  byId('total').textContent=bytes(total);
+  byId('meter').hidden = !total;
+  byId('legend').hidden = !total;
+  byId('storage').title='各类别按独立目标统计，不重复计算重置和卸载范围。';
+  const footer = add(nav,'div',null,'nav-foot');
+  add(footer,'small','扫描编号');
+  add(footer,'span',data.audit_id.slice(0,10));
+  show('all');
+  return {show,segments};
+}
+
+
+function scan() {
+  main.append(byId('scan').content.cloneNode(true));
+  byId('toolbar').append(byId('tools'));
+  byId('quick').prepend(icon('cache'));
+  if (live) {
+    document.body.append(byId('actionDialog').content.cloneNode(true));
+    addRescan(byId('tools'));
+  } else {
+    byId('description').hidden = false;
+    byId('description').textContent = '只读预览。需要执行时，请运行「打开清理面板.command」。';
+    document.title = 'Claude 本地清理预览';
+  }
+  const system = data.system === 'Darwin' ? 'macOS' : data.system;
+  byId('time').textContent = system + '　扫描于 ' + timestamp(data.created_at);
+  byId('free').textContent = bytes(data.free);
+  const alerts = byId('alerts');
+  const shield = add(alerts,'div',null,'shield-bar');
+  shield.append(icon('protection'),'项目保护');
+  add(alerts,'p',data.project_warning || '清理前核对项目目录与工作区。','protection-text');
+  const warningCount = data.warnings?.length || 0;
+  const inspect = add(alerts,'button',warningCount ? '查看 '+warningCount+' 条扫描提示' : '查看受保护的内容');
+  inspect.id = 'inspectLink';
+  if (warningCount) inspect.prepend(icon('danger'));
+  notice(byId('protected'),'需要核对的项目',data.warnings,true);
+  notice(byId('protected'),'保护范围',data.protected);
+  const options = [];
+  const exclusive = item => ['reset','uninstall'].includes(item.mode);
+  const quick = item => item.risk === 'low' && ['cache','desktop-cache'].includes(item.mode);
+  const selectable = item => item.selectable === true && item.mode !== 'browser' && modes.has(item.mode);
+  const environment = data.items.filter(item => item.mode === 'env-reset');
+  const resetBox = byId('environment');
+  resetBox.hidden = !environment.length;
+  const variants = [];
+  for (const item of environment) {
+    const label = item.product === 'both' ? '全部' : products.get(item.product) || item.product;
+    const tab = add(byId('clients'),'button',label);
+    tab.type = 'button';
+    const pane = add(byId('environmentPanes'),'div',null,'resetPane');
+    const enabled = selectable(item);
+    const line = add(pane,'div',null,'resetLine');
+    add(line,'span',enabled ? '仅修改已识别的登录字段' : '当前范围暂不可选');
+    if (enabled) add(line,'b',item.files + ' 份原件 · ' + bytes(item.size));
+    add(pane,'p',enabled ? loginWarning : item.detail,'loginWarning');
+    const split = add(pane,'div',null,'diff-pair');
+    const changes = add(split,'div');
+    add(changes,'h3','移除的登录信息');
+    const meaning = new Map([['oauthAccount','登录账号资料'],['claudeAiOauth','Code 登录令牌'],
+      ['accountUuid','账号标识'],['lastKnownAccountUuid','上次登录账号标识'],
+      ['oauth:tokenCache','登录令牌缓存'],['oauth:tokenCacheV2','登录令牌缓存']]);
+    const names = [...new Set((item.keys || []).map(key => meaning.get(key) || key))];
+    add(changes,'p',names.length ? names.join('、') + '。' : '仅针对配置文件中已识别的登录字段。');
+    const keep = add(split,'div',null,'keep');
+    add(keep,'h3','保留的工作资产');
+    add(keep,'p',(item.keep || ['Skills、Hooks、MCP 和项目资料']).join('、') + '。');
+    if (live && enabled) {
+      const actions = add(pane,'div',null,'login-actions');
+      actionButton(actions,'full','选择备份位置后清理',[item],'primary');
+      actionButton(actions,'direct','直接清理（不备份）',[item],'danger');
+    }
+    if (item.changes?.length) {
+      const detail = add(pane,'details',null,'changeList');
+      add(detail,'summary','查看 ' + item.changes.length + ' 份原件与待移除字段');
+      for (const change of item.changes) {
+        const target = add(detail,'div',null,'change');
+        add(target,'bdi',change.path,'path');
+        add(target,'small',change.keys.join('、'));
+      }
+    }
+    if (item.manual?.length) {
+      const extra = add(pane,'details',null,'manual');
+      add(extra,'summary','如何核实客户端的登录状态？');
+      add(extra,'p',item.manual.join(' '));
+    }
+    variants.push({tab,pane});
+    tab.onclick = () => {
+      for (const variant of variants) {
+        variant.pane.hidden = variant.tab !== tab;
+        variant.tab.setAttribute('aria-pressed',String(variant.tab === tab));
+      }
+    };
+    pane.hidden = variants.length !== 1;
+    tab.setAttribute('aria-pressed',String(!pane.hidden));
+  }
+
+  const nav = navigation(environment,options,refresh);
+  if (!data.items.some(selectable)) notice(byId('alerts'),'未发现可选项目',['请核对扫描范围和访问权限。']);
+  byId('quick').onclick = () => {
+    for (const o of options) o.input.checked = quick(o.item);
+    nav.show('cache');
+    refresh();
+  };
+  byId('clear').onclick = () => {
+    for (const o of options) o.input.checked = false;
+    refresh();
+  };
+  function refresh() {
+    const chosen = options.filter(o => o.input.checked).map(o => o.item);
+    const empty = chosen.length === 0;
+    const solo = chosen.some(exclusive);
+    for (const {input,item} of options) {
+      input.disabled = !input.checked && (solo || (!empty && exclusive(item)));
+    }
+    byId('quick').disabled = solo || !options.some(o => quick(o.item));
+    byId('clear').disabled = empty;
+    const disk = chosen.reduce((n,item) => n + item.disk,0);
+    const size = chosen.reduce((n,item) => n + item.size,0);
+    byId('count').textContent = '已选占用 · ' + chosen.length + ' 项';
+    for (const {key,segment,sum} of nav.segments) {
+      const amount = chosen.reduce((n,item)=>n+(category(item)===key ? item.disk : 0),0);
+      segment.style.setProperty('--selection',(100*amount/sum)+'%');
+    }
+    const jump = document.querySelector('.jump');
+    jump.hidden = empty;
+    jump.textContent = '已选 ' + chosen.length + ' 项　查看自选清理';
+    byId('disk').textContent = bytes(disk);
+    byId('chosen').hidden = empty;
+    listTargets(byId('chosenList'), chosen);
+    const methods = byId('methods');
+    methods.replaceChildren();
+    byId('rule').textContent = '';
+    if (empty) {
+      const state = add(methods,'div',null,'empty-state');
+      const art = add(state,'div',null,'tray-art');
+      art.setAttribute('aria-hidden','true');
+      add(art,'i');
+      add(state,'strong','尚未选择项目');
+      add(state,'p','勾选清理项后，可在这里选择备份、隔离或删除。');
+      if (!byId('quick').disabled) {
+        const button = add(state,'button','选择低风险缓存','text-button');
+        button.onclick = () => byId('quick').click();
+      }
+      return;
+    }
+    const account = chosen.some(item => item.mode === 'account');
+    const lean = chosen.every(item => ['cache','desktop-cache','logs','history','desktop-state','device-records'].includes(item.mode));
+    if (account) byId('rule').textContent = '清理账号数据需要完整备份。' + loginWarning;
+    if (solo) byId('rule').textContent = '重置或卸载会影响工作资产，每次只能选择一项。';
+    if (!live) {
+      add(methods,'p','只读预览，可核对所选项目和路径。','note');
+      return;
+    }
+    actionButton(methods,'full','选择备份位置后清理',chosen,'primary');
+    add(methods,'small','先复制并校验约 ' + bytes(size) + ' 的原件。副本可能含有私人信息，请妥善保管。');
+    if (!account) {
+      actionButton(methods,'quarantine','移入隔离区',chosen);
+      add(methods,'small','在同一磁盘保留原件与路径记录，仍占用约 ' + bytes(disk) + '。');
+    }
+    if (lean) {
+      actionButton(methods,'lean','永久删除（不备份）',chosen,'danger');
+      add(methods,'small','直接移除所选文件，无法通过本工具恢复。');
+    }
+  }
+  refresh();
+}
+
+function actionButton(container, strategy, label, items, style) {
+  const button = add(container,'button',label,style ? 'btn btn-'+style : 'btn');
+  button.prepend(icon({direct:'trash',full:'backup',lean:'trash',quarantine:'tray'}[strategy]));
+  button.dataset.strategy = strategy;
+  button.onclick = () => prepare(items,strategy);
+}
+
+async function post(endpoint, body) {
+  let response, payload;
+  try {
+    response = await fetch(endpoint,{
+      method:'POST',
+      headers:{'Content-Type':'application/json','X-Panel':'1'},
+      body:JSON.stringify(body)
+    });
+    payload = await response.json();
+  } catch {
+    throw Error('无法连接本机清理服务。请重新打开清理面板，扫描并核对当前状态。');
+  }
+  if (!response.ok) throw Error(payload.error || '操作失败，请重新扫描。');
+  return payload;
+}
+
+function dialogState(title, busy) {
+  const dialog = byId('confirmation');
+  byId('dialogTitle').textContent = title;
+  byId('feedback').replaceChildren();
+  dialog.setAttribute('aria-busy',String(busy));
+  dialog.oncancel = event => { if (busy) event.preventDefault(); };
+  byId('cancel').hidden = busy;
+  byId('cancel').onclick = () => dialog.close();
+  byId('stopCheck').hidden = true;
+  byId('stopped').checked = false;
+  byId('confirm').hidden = true;
+  byId('confirm').disabled = true;
+  byId('confirm').onclick = null;
+  if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
+}
+
+function showError(error) {
+  dialogState('请核对后再试',false);
+  add(byId('feedback'),'p',error.message,'danger');
+  byId('cancel').textContent = '返回';
+  byId('cancel').focus();
+}
+
+function addRescan(container) {
+  const refresh = add(container,'button','重新扫描','btn');
+  refresh.prepend(icon('refresh'));
+  refresh.id = 'rescan';
+  refresh.onclick = async () => {
+    if (byId('confirmation').open) return;
+    dialogState('正在重新扫描本机文件…',true);
+    try {
+      await post('refresh',{});
+      location.reload();
+    } catch (error) { showError(error); }
+  };
+}
+
+async function prepare(items, strategy) {
+  const dialog = byId('confirmation');
+  if (dialog.open) return;
+  let folder = null;
+  try {
+    if (strategy === 'full') {
+      dialogState('请在系统窗口中选择备份位置…',true);
+      folder = (await post('choose',{})).folder;
+      if (!folder) {
+        dialog.close();
+        return;
+      }
+    }
+    dialogState('正在核对所选文件与保存位置…',true);
+    const plan = await post('prepare',{
+      audit_id:data.audit_id, ids:items.map(item => item.id), strategy, folder
+    });
+    reviewPlan(items,strategy,plan);
+  } catch (error) { showError(error); }
+}
+
+function reviewPlan(items, strategy, plan) {
+  const names = {direct:'直接清理登录信息', full:'备份后清理', quarantine:'移入隔离区', lean:'永久删除'};
+  const permanent = strategy === 'direct' || strategy === 'lean';
+  dialogState('确认' + names[strategy] + (permanent ? '（不备份）' : ''),false);
+  const content = byId('feedback');
+  add(content,'p',plan.summary);
+  add(content,'small',plan.count + ' 个目标，' + plan.files + ' 个文件，逻辑大小 ' + bytes(plan.size));
+  listTargets(add(content,'ul'),items);
+  if (items.some(item => ['account','env-reset'].includes(item.mode))) add(content,'p',loginWarning,'danger');
+  if (items[0].mode === 'env-reset') add(content,'p','保留 Skills、Hooks、MCP、会话和项目资料。');
+  const destinations = {full:'备份和报告目录',quarantine:'隔离和报告目录'};
+  add(content,'strong',destinations[strategy] || '报告目录');
+  add(content,'bdi',plan.folder,'path');
+  byId('cancel').textContent = '取消';
+  byId('stopCheck').hidden = false;
+  const confirm = byId('confirm');
+  confirm.hidden = false;
+  confirm.textContent = '确认' + names[strategy];
+  confirm.className = permanent ? 'btn btn-destructive' : 'btn btn-primary';
+  byId('stopped').onchange = () => { confirm.disabled = !byId('stopped').checked; };
+  confirm.onclick = async () => {
+    if (!byId('stopped').checked) return;
+    dialogState('正在' + names[strategy] + '，请保持 Claude 关闭…',true);
+    try {
+      const response = await post('execute',{ticket:plan.ticket,apps_stopped:true});
+      byId('confirmation').close();
+      main.replaceChildren();
+      result(response.result,response.report);
+      window.scrollTo(0,0);
+    } catch (error) { showError(error); }
+  };
+}
+
+function result(data, reportPath) {
+  document.title = '本地清理结果 | Claude Local Cleanup';
+  main.className = 'result';
+  byId('toolbar').replaceChildren();
+  byId('time').textContent = '记录于 ' + timestamp(data.finished_at);
+  const intro = add(main,'div',null,'intro');
+  const head = add(intro,'div');
+  add(head,'h1','本地清理结果');
+  add(head,'p',data.mode === 'selection' ? '自选清单' : modes.get(data.mode) || data.mode);
+  if (live) {
+    addRescan(byId('toolbar'));
+    const location = add(main,'div',null,'notice');
+    add(location,'strong','本次清理报告');
+    add(location,'bdi',reportPath,'path').id = 'reportPath';
+  }
+  const stats = add(main,'div',null,'sheet stats');
+  const total = data.removed.length + data.edited.length + data.quarantined.length;
+  const issue = data.errors.length || data.remaining.length;
+  const badge = add(head,'span',issue ? '部分操作待核对' : '已处理 '+total+' 项',issue ? 'outcome pending' : 'outcome');
+  badge.prepend(icon(issue ? 'danger' : 'check'));
+  head.prepend(badge);
+  for (const [label,value] of [['已处理',total + ' 项'],['处理前',bytes(data.before_bytes)],
+                              ['处理后',data.after_bytes == null ? '未核实' : bytes(data.after_bytes)],
+                              ['待核对',data.remaining.length + ' 项']]) {
+    const stat = add(stats,'div');
+    add(stat,'small',label);
+    add(stat,'strong',value);
+  }
+  notice(main,'执行中出现问题',data.errors,true);
+  if (data.login_review) {
+    const count = data.login_review.remaining_files;
+    const checked = data.asset_check?.checked || [];
+    notice(main,'本地环境复核',[
+      count == null ? '登录字段复查未完成' : '仍含已知登录字段的文件数　' + count,
+      data.asset_check?.verified ? '工作资产复核通过。已比较 ' + checked.length + ' 个独立路径。' : '工作资产待核实'
+    ]);
+    notice(main,'登录状态需另行确认',data.login_review.manual,true);
+  }
+  notice(main,'另需核对',data.warnings,true);
+  notice(main,'已不存在',data.already_absent);
+  if (data.mode === 'uninstall') notice(main,'卸载范围',[data.native_steps]);
+  if (data.strategy === 'full') add(main,'p','前后占用统计针对所选原路径，完整备份另占磁盘空间。','notice');
+  notice(main,'备份与隔离',[data.backup_label || '未记录备份信息']);
+  if (data.quarantined.length) {
+    add(main,'p','隔离区中的原件仍占用空间。请按下方路径核对移入位置。','notice warning');
+  }
+  for (const [label,entries] of [['剩余项目',data.remaining],['已隔离',data.quarantined],
+                                ['已修改',data.edited],['已删除',data.removed]]) {
+    if (!entries.length) continue;
+    const block = add(main,'section',null,'group');
+    heading(block,label,entries.length,entries === data.remaining);
+    const sheet = add(block,'div',null,'sheet');
+    for (const entry of entries) {
+      const row = add(sheet,'div',null,'record');
+      if (entries === data.quarantined) {
+        add(row,'small','原路径');
+        add(row,'bdi',entry.source,'path');
+        add(row,'small','隔离位置');
+        add(row,'bdi',entry.destination,'path');
+      } else add(row,'bdi',entry,'path');
+    }
+  }
+}
+if (document.documentElement.dataset.view === 'scan') scan();
+else result(data);
+</script>
+</body>
+</html>
