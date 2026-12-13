@@ -241,6 +241,8 @@ label.entry-label {cursor:pointer}
 .row-detail>summary:after {display:inline-block; content:""; width:5px; height:5px; border:solid currentColor; border-width:1.4px 1.4px 0 0; transform:rotate(45deg); margin:0 3px 1px 5px}
 .row-detail[open]>summary:after {transform:rotate(135deg)}
 .row-extra p {margin-top:5px}
+.remnant-list {max-height:245px; overflow:auto; padding:5px 8px 5px 20px; margin-top:6px; font-size:13px}
+.remnant-list li + li {margin-top:6px}
 .path {display:block; font:12px/1.6 var(--mono); overflow-wrap:anywhere; white-space:pre-wrap; color:var(--ink-2)}
 .detail,.caution {margin-top:5px; font-size:13px; color:var(--ink-2)}
 .caution,.danger {color:var(--danger)}
@@ -283,8 +285,8 @@ dialog ul {max-height:24vh; overflow-y:auto; background:var(--bg); padding:12px 
 dialog .actions {justify-content:flex-end; margin-top:19px}
 dialog .actions button {padding:9px 15px}
 dialog[aria-busy=true] h2 {margin:0}
-#stopCheck {display:flex; gap:9px; align-items:baseline; margin:15px 0 0; padding-top:15px; border-top:1px solid var(--line); cursor:pointer}
-#stopCheck input {flex:none; width:16px; height:16px; margin:0; align-self:flex-start}
+#stopCheck, #lossCheck {display:flex; gap:9px; align-items:baseline; margin:15px 0 0; padding-top:15px; border-top:1px solid var(--line); cursor:pointer}
+#stopCheck input, #lossCheck input {flex:none; width:16px; height:16px; margin:0; align-self:flex-start}
 .result {max-width:940px; margin:auto; padding:34px 24px 60px}
 .intro,.heading {display:flex; justify-content:space-between; align-items:center; margin:18px 0 12px}
 .result .stats {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:15px}
@@ -347,6 +349,64 @@ dialog[aria-busy=true] h2 {margin:0}
 .result .stats {border-top:3px solid var(--accent)}
 @media (max-width:1080px) {html[data-view="result"] .top-meta {display:block}}
 @media (max-width:560px) {html[data-view="result"] .top-meta {display:none}}
+.location-line {margin-bottom:8px}
+.check-line {display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.check-line span+span {text-align:right}
+.guide {background:#fcfdfb;border:1px solid #cbded5;border-radius:15px;overflow:hidden;margin-bottom:18px}
+.guide-top {padding:18px 20px 16px;background:linear-gradient(108deg,#eff6f0,#f6faf6)}
+.guide-by {display:flex; align-items:center;gap:7px;color:#246348;font-size:12px;font-weight:650}
+.guide h2 {font-size:clamp(20px,2.2vw,28px);letter-spacing:-.6px;margin:6px 0 4px}
+.guide p,.guide li,.followup p {line-height:1.65;color:#494f47;font-size:13px}
+.guide li + li {margin-top:4px}
+.guide ul {margin:8px 0 0;padding-left:18px}
+.guide .actions {justify-content:flex-start;margin-top:14px;flex-wrap:wrap}
+.guide .actions .btn {width:auto}
+.guide .guide-foot {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px}
+.guide-foot button {color:var(--ink);font:inherit;text-align:left;display:grid;gap:2px;min-width:0;border:1px solid transparent;border-radius:9px;background:var(--bg);padding:9px 11px}
+.guide-foot button:hover {border-color:var(--line-strong)}
+.guide-foot button span {font-size:12px;font-weight:550;display:flex;align-items:center;gap:5px}
+.guide-foot button span:before {content:"";width:7px;height:7px;border-radius:50%;background:var(--marker);flex:none}
+.guide-foot b {font-weight:650;font-size:15px}
+.guide-foot button:disabled {opacity:.65}
+.guide details {border-top:1px solid var(--line);padding:11px 18px}
+.guide summary,.inspect summary {font-weight:550}
+.guide .usage-item {display:flex;gap:12px;justify-content:space-between;margin:7px 0}
+.guide .usage-item small {font-variant-numeric:tabular-nums;white-space:nowrap}
+.guide .usage-item b {font-weight:500}
+.inspect,.followup {background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 17px;margin-bottom:16px}
+.inspect p,.inspect li {font-size:13px;color:var(--ink-2);margin:7px 0}
+.inspect .btn {margin-top:8px}
+.followup {border-left:3px solid var(--accent);margin-top:14px}
+.followup .btn {margin-top:10px}
+.followup h2 {margin-bottom:5px}
+.routine {font-size:12px;color:var(--accent);margin:0 0 6px}
+.suggested {background:var(--accent-soft);padding:2px 7px;border-radius:5px;color:var(--safe);font-size:11px}
+#methods .btn {margin-top:6px}
+.summary-note {font-size:12px;color:var(--ink-2);margin-top:8px;line-height:1.6}
+@media(max-width:560px) {
+  .guide-top {padding:15px 14px}
+  .guide .guide-foot {padding:9px;gap:4px}
+  .guide-foot button {padding:7px 5px}
+  .guide-foot button span {font-size:11px}
+  .guide-foot b {font-size:13px}
+  .guide .actions {display:flex;gap:6px}
+  .guide .actions .btn {font-size:13px;padding:8px 10px}
+}
+.scheme-tabs {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); border-radius:10px; background:#e1ebe5; margin:14px 0 9px; gap:3px; padding:4px}
+.scheme-tabs button {background:transparent; color:#46544e; padding:9px 2px; font-size:13px; font-weight:600; border:0; border-radius:7px}
+.scheme-tabs [aria-pressed=true] {background:#fff; color:#15543e; box-shadow:0 1px 4px #213d3218}
+.scheme-pane {background:#ffffffcf; border:1px solid #d5e3d9; border-radius:10px; padding:12px 15px}
+.scheme-pane label {display:flex; cursor:pointer; align-items:center; gap:9px; padding:9px 0; border-bottom:1px solid #e8eee9; font-size:13px; overflow-wrap:anywhere}
+.scheme-pane label small {white-space:nowrap; margin-left:auto; font-variant-numeric:tabular-nums; color:var(--ink-2)}
+.scheme-pane input, .extra-ack input {accent-color:var(--accent); width:16px; height:16px; flex:none; margin:0}
+.scheme-pane .scheme-status {font-weight:600; margin-top:9px; color:#194c3c}
+.scheme-pane .guard-note {margin:7px 0; font-size:12px; color:#8b4930}
+.scheme-pane details {margin:8px 0 0; padding:0; border:0; background:none}
+.scheme-pane details summary {font-size:13px; color:#3b5a50}
+.scheme-pane .scheme-note {padding-block:4px; font-size:12px}
+.extra-ack {display:flex; align-items:flex-start; gap:9px; margin-top:10px; font-weight:550; cursor:pointer}
+.extra-ack input {margin-top:3px}
+@media(max-width:480px){.scheme-pane {padding:9px 10px}.scheme-tabs button{font-size:12px}}
 </style>
 </head>
 <body>
@@ -372,6 +432,9 @@ dialog[aria-busy=true] h2 {margin:0}
         <span id="viewCount"></span>
       </div>
       <p id="description" hidden></p>
+      <div id="lastCheck"></div>
+      <section class="guide" id="guide"></section>
+      <details class="inspect" id="inspect"></details>
       <section class="vault-strip" id="storage">
         <div class="row-main"><h2>本地数据分布</h2><span class="vault-total" id="total"></span></div>
         <div class="disk-bar" id="meter" aria-hidden="true"></div>
@@ -379,7 +442,7 @@ dialog[aria-busy=true] h2 {margin:0}
       </section>
       <section id="environment" class="login-card" hidden>
         <div class="login-top">
-          <div class="title"><h2>清理本地登录信息</h2><span class="risk high">高风险</span></div>
+          <div class="title"><h2>清理主客户端登录字段</h2><span class="risk high">高风险</span></div>
           <div id="clients" class="seg-control" role="group" aria-label="选择要清理登录信息的客户端"></div>
         </div>
         <div id="environmentPanes"></div>
@@ -389,7 +452,7 @@ dialog[aria-busy=true] h2 {margin:0}
       <a class="jump" href="#review" hidden></a>
     </div>
     <aside class="inspector" id="review" aria-label="核对所选项目" tabindex="-1">
-      <div class="row-main"><h2>自选清理</h2><button id="clear" class="text-button">清空选择</button></div>
+      <div class="row-main"><h2 id="selectionTitle">自选清理</h2><button id="clear" class="text-button">清空选择</button></div>
       <div class="kpi-grid">
         <div><small id="count" aria-live="polite"></small><strong id="disk"></strong></div>
         <div><small>磁盘可用</small><strong id="free"></strong></div>
@@ -410,7 +473,8 @@ dialog[aria-busy=true] h2 {margin:0}
   <dialog id="confirmation" aria-labelledby="dialogTitle">
     <h2 id="dialogTitle"></h2>
     <div id="feedback" role="status"></div>
-    <label id="stopCheck"><input id="stopped" type="checkbox" autocomplete="off">我已完全退出 Claude Code 和桌面版，并停用相关扩展。</label>
+    <label id="lossCheck" class="danger" hidden><input id="loss" type="checkbox" autocomplete="off">我确认永久删除本次整项数据，不保留原件或工作资产副本，无法通过本工具恢复。</label>
+    <label id="stopCheck"><input id="stopped" type="checkbox" autocomplete="off">我已退出 Claude Code、桌面版和相关客户端，并停用相关扩展。</label>
     <div class="actions">
       <button id="cancel" class="btn">取消</button>
       <button id="confirm" class="primary" disabled>确认清理</button>
@@ -426,6 +490,9 @@ const main = byId('main');
 const fmt = new Intl.NumberFormat('zh-CN', {maximumFractionDigits: 2});
 const modes = new Map([
   ['env-reset','本地环境重置'],['cache','运行缓存'],['desktop-cache','桌面缓存'],['desktop-state','桌面状态'],['logs','日志'],['history','会话历史'],
+  ['diagnostics','系统诊断报告'],['preferences','桌面偏好'],['usage','用量记录'],['features','功能缓存字段'],
+  ['third-login','Claude-3p 登录字段'],['third-site','Claude-3p 站点数据'],['third-logs','Claude-3p 日志'],['profile','独立凭据'],
+  ['guided-login','登录字段'],['guided-merged','登录与功能缓存字段'],['third-party','第三方缓存'],['desktop-web','桌面版系统站点残留'],['legacy','其他配置备份'],['local-site','桌面站点数据'],
   ['account','账号字段'],['device-records','设备记录'],['reset','重置'],['uninstall','卸载'],['browser','浏览器']
 ]);
 
@@ -473,8 +540,15 @@ function listTargets(list, items) {
   for (const item of items) {
     const label = item.mode === 'env-reset' ? '登录信息（' + products.get(item.product) + '）' : item.title;
     const row = add(list,'li',label);
-    for (const path of item.targets || [item.path]) add(row,'bdi',path,'path');
-    if (item.keys?.length) add(row,'small','涉及字段　' + item.keys.join('、'));
+    if (item.changes?.length) {
+      for(const change of item.changes) {
+        add(row,'bdi',change.path,'path');
+        add(row,'small','涉及字段　'+change.keys.join('、'));
+      }
+    } else {
+      for (const path of item.targets || [item.path]) add(row,'bdi',path,'path');
+      if (item.keys?.length) add(row,'small','涉及字段　' + item.keys.join('、'));
+    }
   }
 }
 
@@ -486,6 +560,8 @@ const glyphs = {
   logs:'M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h5',
   history:'M3 4v6h6 M3 10a9 9 0 1 1 1 7 M12 7v5l4 2',
   accounts:'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M4 21a8 7 0 0 1 16 0',
+  sites:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20',
+  other:'M3 3h7v7H3zM14 14h7v7h-7zM3 14h7v7H3zM14 6.5h7M17.5 3v7',
   danger:'M10.5 4q1.5-2.6 3 0L22 19q.5 1.5-1.5 1.5h-17Q1.5 20.5 2 19z M12 9v5 M12 17h.01',
   protection:'M12 2l8 3v6q0 7-8 11Q4 18 4 11V5z M8.5 11.5l2.5 2.5 5-5',
   review:'M3 5h18v14H3z M3 10h18 M7 14h4',
@@ -508,10 +584,15 @@ function icon(name) {
 }
 
 function category(item) {
+  if (exclusiveMode(item)) return 'danger';
   if (!item.selectable || item.mode === 'browser') return 'review';
-  if (['uninstall','reset'].includes(item.mode)) return 'danger';
   if (['device-records','account'].includes(item.mode)) return 'accounts';
-  if (item.mode === 'desktop-state') return 'state';
+  if (['desktop-state','preferences'].includes(item.mode)) return 'state';
+  if (item.mode==='usage') return 'history';
+  if (['diagnostics','third-logs'].includes(item.mode)) return 'logs';
+  if (['legacy','features','third-login','profile'].includes(item.mode)) return 'accounts';
+  if (['local-site','third-site'].includes(item.mode)) return 'sites';
+  if (item.mode==='third-party') return 'other';
   if (item.mode === 'desktop-cache') return 'cache';
   return item.mode;
 }
@@ -519,11 +600,13 @@ function category(item) {
 const categories = {
   cache:['运行缓存','#2d6a5b'], logs:['诊断日志','#4e6e8e'], history:['本地历史','#b68436'],
   state:['窗口状态','#7a728a'], accounts:['账号与设备','#b8504b'],
-  danger:['重置与卸载'], review:['仅供核对']
+  sites:['桌面站点','#985e45'], other:['第三方缓存','#628790'],
+  danger:['重置与卸载'], review:['需另行核实']
 };
 
 function displayRow(sheet,item,options,refresh) {
   const row = add(sheet,'div',null,'row');
+  row.dataset.risk=item.risk;
   const canSelect = item.selectable && item.mode !== 'browser' && modes.has(item.mode);
   let input;
   if (canSelect) {
@@ -544,22 +627,39 @@ function displayRow(sheet,item,options,refresh) {
   const line = add(label,'span',null,'row-main');
   const title = add(line,'span',null,'row-title');
   add(title,'span',item.title);
-  if (['code','desktop'].includes(item.product) && !item.title.includes(products.get(item.product))) {
+  if (canSelect && item.risk==='low' && item.disk>0 && (!data.guide?.ids || data.guide.ids.includes(item.id))) add(title,'span','推荐','suggested');
+  if (item.mode.startsWith('third-')) add(title,'small','第三方客户端');
+  else if (['code','desktop'].includes(item.product) && !item.title.includes(products.get(item.product))) {
     add(title,'small',products.get(item.product));
   }
   if (canSelect) add(line,'span',bytes(item.disk),'row-size');
+  else if (exclusiveMode(item)) add(line,'small','已拦截','danger');
   const sub = add(label,'span',null,'row-sub');
   if (item.mode !== 'browser') add(sub,'bdi',item.path,'row-path').title = item.path;
   if (canSelect) add(sub,'small',fmt.format(item.files)+' 个文件');
   if (!canSelect || item.risk === 'high') {
     add(content,'p',item.detail,canSelect ? 'caution' : 'detail');
   }
+  if (!canSelect && item.mode==='uninstall' && item.product==='desktop' && byId('desktopRemnants')) {
+    add(content,'p','仍可在本区勾选「桌面版残留（保留项目）」，只处理已通过检查的分项。','summary-note');
+  }
   if (item.mode === 'browser') return;
+  if (canSelect && (item.risk==='medium'||item.mode==='third-party')) add(content,'p',item.detail,'summary-note');
   const detail = add(content,'details',null,'row-detail');
   const summary = add(detail,'summary','详情');
   summary.setAttribute('aria-label','查看详情 · '+item.title);
   const more = add(detail,'div',null,'row-extra');
-  for (const target of item.targets || [item.path]) add(more,'bdi',target,'path');
+  for (const [index,target] of (item.targets || [item.path]).entries()) {
+    const line=add(more,'div',null,'location-line');
+    add(line,'bdi',target,'path');
+    if (live && canSelect && !exclusiveMode(item) && item.mode!=='env-reset' && !target.includes('份记录')) {
+      const reveal=add(line,'button',data.system==='Darwin'?'在访达中显示':'在文件管理器中显示','text-button');
+      reveal.onclick=async()=>{
+        try { await post('reveal',{audit_id:data.audit_id,id:item.id,index}); }
+        catch(e) { showError(e); }
+      };
+    }
+  }
   if (item.keys?.length) add(more,'p','字段　'+item.keys.join('、'));
   if (canSelect) {
     if (item.purpose) add(more,'p','用途　'+item.purpose);
@@ -590,29 +690,45 @@ function navigation(environment, options, refresh) {
   function show(id) {
     for (const a of links) a.setAttribute('aria-current',String(a.dataset.viewId === id));
     const active = links.find(a=>a.dataset.viewId===id);
-    if (!active) return;
-    byId('pageTitle').textContent = id==='all' ? '清理概览' : active.querySelector('span').textContent;
+    const filter=id.startsWith('risk-')?id.slice(5):null;
+    if (!active && !filter) return;
+    byId('pageTitle').textContent = filter?({low:'可再生',medium:'按需处理',high:'建议保留'})[filter]:id==='all' ? '清理概览' : active.querySelector('span').textContent;
+    byId('guide').hidden=id!=='all';
+    byId('inspect').hidden=!['all','review','protection'].includes(id);
+    byId('lastCheck').hidden=id!=='all';
+    byId('inspect').open=['review','protection'].includes(id);
     byId('storage').hidden = id !== 'all' && !categories[id]?.[1];
     document.querySelector('.vault-head').hidden = id !== 'all' && groups.has(id);
-    byId('environment').hidden = !environment.length || !['all','login'].includes(id);
+    byId('environment').hidden = !environment.length || !['all','login'].includes(id) || (id==='all' && !environment.some(item=>item.selectable));
     byId('protected').hidden = id!=='protection';
-    for (const [key,block] of groups) block.hidden = id !== 'all' && key !== id;
+    for (const [key,block] of groups) {
+      const rows=Array.from(block.querySelectorAll('.row'));
+      for(const row of rows) row.hidden=Boolean(filter && row.dataset.risk!==filter);
+      block.hidden=filter?(['danger','review'].includes(key)||rows.every(r=>r.hidden)):(id!=='all'&&key!==id);
+      block.querySelector('.group-sum').hidden=Boolean(filter);
+      const badge=block.querySelector('.group-head .risk');
+      if (badge) badge.hidden=Boolean(filter);
+    }
     byId('viewCount').textContent = id==='all' ? options.length+' 个可选项目' : '';
+    if (schemeChoice) refresh();
     window.scrollTo(0,0);
-    if (nav.scrollWidth>nav.clientWidth) nav.scrollLeft=active.offsetLeft-nav.offsetLeft-10;
+    if (active && nav.scrollWidth>nav.clientWidth) nav.scrollLeft=active.offsetLeft-nav.offsetLeft-10;
   }
   const list = data.items.filter(item => item.mode !== 'env-reset');
   add(nav,'div','本机数据','nav-label');
   link('all','清理概览');
-  if (environment.length) link('login','登录信息',environment[0].files+' 份');
+  const authCount=list.filter(i=>i.selectable && ['third-login','legacy','profile'].includes(i.mode)).reduce((n,i)=>n+i.files,0);
+  if (environment.length) link('login','登录信息',(environment[0].files+authCount)?(environment[0].files+authCount)+' 份':'需核实');
   add(nav,'div','自选清理','nav-label');
   let total = 0;
   for (const [key,[name,color]] of Object.entries(categories)) {
     const items = list.filter(item=>category(item)===key);
-    if (!items.length) continue;
-    const sum = items.reduce((s,item)=>s+item.disk,0);
+    const residue=key==='danger'?options.filter(o=>o.item.desktop_remnant):[];
+    if (!items.length && !residue.length) continue;
+    const sum = items.reduce((s,item)=>s+(item.keys?.length?0:item.disk),0);
     if (key==='review') add(nav,'div','检查与保护','nav-label');
-    link(key,name,color ? bytes(sum) : items.length+' 项');
+    const count=items.length+(residue.length?1:0);
+    link(key,name,color && sum ? bytes(sum) : count+' 项');
     if (color && sum) {
       total += sum;
       const segment = add(byId('meter'),'span',null,'disk-seg');
@@ -628,11 +744,33 @@ function navigation(environment, options, refresh) {
     groups.set(key,block);
     const head = add(block,'div',null,'group-head');
     const heading = add(head,'h2',name);
-    const level = items.some(i=>i.risk==='high') ? 'high' : items.some(i=>i.risk==='medium') ? 'medium' : 'low';
+    const risks = [...items,...residue.map(o=>o.item)].map(i=>i.risk);
+    const level = risks.includes('high') ? 'high' : risks.includes('medium') ? 'medium' : 'low';
     if (key !== 'review') add(heading,'span',{high:'高风险',medium:'中风险',low:'低风险'}[level],'risk '+level);
-    add(head,'small',items.length+' 项'+(color?' · '+bytes(sum):''),'group-sum');
+    add(head,'small',count+' 项'+(color&&sum?' · '+bytes(sum):''),'group-sum');
     const sheet = add(block,'div',null,'ledger');
-    if (key!=='review' && items[0].backup && items.every(i=>i.backup === items[0].backup)) {
+    if (residue.length) {
+      const row=add(sheet,'div',null,'row');
+      const box=add(row,'input');
+      box.type='checkbox';
+      box.id='desktopRemnants';
+      box.autocomplete='off';
+      const info=add(row,'div',null,'entry-content');
+      const label=add(info,'label',null,'entry-label');
+      label.htmlFor=box.id;
+      const line=add(label,'span',null,'row-main');
+      add(line,'span','桌面版残留（保留项目）','row-title');
+      add(line,'span',bytes(residue.reduce((n,o)=>n+o.item.disk,0)),'row-size');
+      add(info,'p','勾选 '+residue.length+' 个已核实的分项，可能重置部分窗口偏好或清除排障日志。保留登录、站点数据和工作区。','summary-note');
+      const details=add(info,'details',null,'row-detail');
+      add(details,'summary','详情').setAttribute('aria-label','查看桌面版残留清单');
+      listTargets(add(details,'ul',null,'remnant-list'),residue.map(o=>o.item));
+      box.onchange=()=>{
+        for(const o of residue) o.input.checked=box.checked;
+        refresh();
+      };
+    }
+    if (key!=='review' && items[0]?.backup && items.every(i=>i.backup === items[0].backup)) {
       add(sheet,'p',items[0].backup,'group-note');
     }
     for (const item of items) displayRow(sheet,item,options,refresh);
@@ -651,6 +789,220 @@ function navigation(environment, options, refresh) {
   return {show,segments};
 }
 
+
+function postflight(container, check, title) {
+  if (!check) return;
+  const card = add(container,'section',null,'followup');
+  add(card,'h2',title);
+  if (check.error) { add(card,'p',check.error,'danger'); return; }
+  const counts = Object.entries(check.counts).map(([key,n])=>key+' '+n+' 项');
+  add(card,'p',counts.join('　·　') || '无需处理');
+  if (check.counts['空目录']) add(card,'p','空目录不含原文件，已从待清理清单中隐藏。');
+  if (check.attention) add(card,'p','有路径重新出现或复查未完成，请核对后再决定。');
+  if (check.rows?.length) {
+    const details=add(card,'details');
+    add(details,'summary','查看前 20 项复查提示');
+    for (const r of check.rows) add(details,'p',(modes.get(r.mode)||r.mode)+' · '+r.state);
+  }
+  if (check.authentication) {
+    add(card,'p','当前仍检出 '+check.pending_auth+' 份登录相关文件，包含未选范围。文件数量无法证明账号已退出。');
+    for (const note of check.authentication) add(card,'p',note,'summary-note');
+  }
+  add(card,'p','复查于 '+timestamp(check.at)+' · 仍可选缓存约 '+bytes(check.cache_bytes)+' · 扫描提示 '+check.warnings+' 条','summary-note');
+  return card;
+}
+
+let schemeChoice=null;
+const schemeLabels={daily:'日常清理',account:'旧账号清理',deep:'深度清理'};
+function schemePicker(top, advice, refresh) {
+  const tabs=add(top,'div',null,'scheme-tabs');
+  tabs.setAttribute('role','group');
+  tabs.setAttribute('aria-label','按目的选择方案');
+  const pane=add(top,'div',null,'scheme-pane');
+  const menu=[];
+  const itemsById=new Map(data.items.map(i=>[i.id,i]));
+  const preferred=Object.hasOwn(schemeLabels,advice.preset)?advice.preset:'daily';
+  for (const [name,label] of Object.entries(schemeLabels)) {
+    const button=add(tabs,'button',label);
+    button.dataset.preset=name;
+    button.onclick=()=>show(name);
+    menu.push(button);
+  }
+  function show(name) {
+    for (const t of menu) t.setAttribute('aria-pressed',String(t.dataset.preset===name));
+    pane.replaceChildren();
+    const sections=data.presets.filter(s=>s.available.includes(name));
+    const heading={daily:'保留登录、历史、项目与设置。正在排障时请取消日志。',account:'先在原客户端退出旧账号。仅在确认归属后清理本机字段，保留项目、插件与 MCP。',deep:'包含本地历史、诊断记录和偏好。保留项目、技能、插件与 MCP，跳过卸载和设备记录。'};
+    add(pane,'p',heading[name],'scheme-note');
+    if (name!=='daily') {
+      const protectedCount=(data.coverage||[]).filter(r=>['profile','env-reset','third-login','local-site','third-site','legacy'].includes(r.mode)&&/未核实|受保护/.test(r.state));
+      if(protectedCount.length) add(pane,'p','部分登录或站点范围未核实，已跳过。请展开检查范围查看原因。','guard-note');
+      for (const note of data.authentication||[]) add(pane,'p',note,'scheme-note');
+      if (data.system==='Darwin' && live) {
+        const keychain=add(pane,'button','打开钥匙串访问核对','text-button');
+        keychain.onclick=async()=>{
+          try {await post('keychain',{});}
+          catch(e) {showError(e);}
+        };
+      }
+      add(pane,'p','无法自动区分新旧账号。独立凭据可能与其他工具共用，站点数据可能含草稿，均需主动勾选。','guard-note');
+      if (sections.some(s=>s.key.startsWith('profile-'))) add(pane,'p','若凭据由 Anthropic CLI 创建，先在对应配置中使用 ant auth logout，再重新扫描。这里仅移除本机文件。','scheme-note');
+    }
+    const controls=[];
+    for (const section of sections) {
+      const items=section.ids.map(id=>itemsById.get(id));
+      const label=add(pane,'label');
+      const input=add(label,'input');
+      input.type='checkbox';
+      input.autocomplete='off';
+      input.dataset.scope=section.key;
+      input.checked=section.defaults.includes(name);
+      add(label,'span',section.title);
+      const fields=items.every(i=>i.keys?.length);
+      add(label,'small',fields?items.reduce((n,i)=>n+i.files,0)+' 份配置':bytes(items.reduce((n,i)=>n+i.disk,0)));
+      controls.push({input,items});
+      input.onchange=update;
+    }
+    const status=add(pane,'p',null,'scheme-status');
+    status.setAttribute('aria-live','polite');
+    const notes=add(pane,'p',null,'scheme-note');
+    const details=add(pane,'details');
+    add(details,'summary','查看此方案的文件和字段');
+    const list=add(details,'ul',null,'remnant-list');
+    const actions=add(pane,'div',null,'actions');
+    const run=add(actions,'button',null,'btn btn-primary');
+    run.id='useGuide';
+    const clear=add(actions,'button','清空右侧自选','btn');
+    clear.id='clearManual';
+    clear.onclick=()=>byId('clear').click();
+    function update() {
+      const selected=controls.filter(o=>o.input.checked);
+      const items=selected.flatMap(o=>o.items);
+      const strategy=items.some(i=>i.permanent!=='lean')||name==='deep'?'full':'lean';
+      const size=items.reduce((n,i)=>n+(i.keys?.length?0:i.disk),0);
+      const fields=items.some(i=>i.keys?.length);
+      listTargets(list,items);
+      details.hidden=!items.length;
+      schemeChoice={items,name,size,count:selected.length,strategy,clear:()=>{
+        for(const o of controls) o.input.checked=false;
+        update();
+      }};
+      status.textContent=items.length?'已选 '+selected.length+' 组 · 原路径约 '+bytes(size)+(fields?'，另含字段编辑':''):'暂无已选项目';
+      notes.textContent=!items.length?'选择需要处理的分组。若没有匹配项，保留当前数据即可。':
+        strategy==='full'?'先选择私有目录，完整备份并校验后清理。备份可能含登录数据，仍占磁盘空间。':'确认后直接删除，不留副本。';
+      run.textContent=strategy==='full'?'选择备份位置并核对方案':'核对并删除 · '+schemeLabels[name];
+      run.dataset.empty=String(!items.length);
+      run.onclick=()=>{
+        if (run.disabled || !items.length) return;
+        prepare(items,strategy,name);
+      };
+      refresh();
+    }
+    update();
+  }
+  show(preferred);
+}
+
+function guidance(nav, options, refresh, quick) {
+  const el = byId('guide');
+  const advice = data.guide || {};
+  const safe = options.filter(o=>quick(o.item));
+  const suggested = safe.filter(o=>!advice.ids || advice.ids.includes(o.item.id));
+  const amount = suggested.reduce((n,o)=>n+o.item.disk,0);
+  const top=add(el,'div',null,'guide-top');
+  const by=add(top,'div',advice.source==='agent'?'Agent 建议 · 已核对本次扫描':'本机建议 · 按扫描结果更新','guide-by');
+  by.prepend(icon('check'));
+  add(top,'h2',data.presets?'建议先做'+(schemeLabels[advice.preset]||schemeLabels.daily):amount?'建议先清 '+bytes(amount)+' 缓存':'本次暂无推荐清理项');
+  const largest=[...suggested].sort((a,b)=>b.item.disk-a.item.disk)[0];
+  add(top,'p',advice.overview || (data.presets?'按本次扫描列出匹配项目。选好方案后统一核对，确认前不会删除。':largest ? '占用最多的是'+largest.item.title+'，约 '+bytes(largest.item.disk)+'。缓存可重建，下次启动可能稍慢。' : '建议保留现有数据。可在检查范围中核对未识别或受保护的位置。'));
+  if (advice.stale) add(top,'p','扫描结果或建议范围已变化，已回到当前本机建议。');
+  const priorities=advice.priorities?.length?advice.priorities:[
+    '日常清理可移除缓存和诊断日志，保留登录与工作区。',
+    data.items.some(i=>i.mode==='env-reset'&&i.selectable)?'若要切换账号，先用原客户端退出，再单独核对登录字段。':'要核实其他登录来源，请查看旧账号清理中的各客户端与独立凭据。'
+  ];
+  const list=add(top,'ul');
+  for (const text of priorities) add(list,'li',text);
+  if (suggested.some(o=>o.item.mode==='third-party')) {
+    add(top,'p','缓存范围包含 Claude-3p，处理前请退出该客户端。');
+  }
+  function choose() {
+    for (const o of options) o.input.checked = suggested.includes(o);
+    refresh();
+  }
+  if (data.presets) schemePicker(top,advice,refresh);
+  const actions=add(top,'div',null,'actions');
+  actions.hidden=Boolean(data.presets);
+  if (!data.presets && suggested.length) {
+    if (live) {
+      const run = add(actions,'button','核对并删除推荐缓存 · '+suggested.length+' 项','btn btn-primary');
+      run.id='useGuide';
+      run.onclick=()=>{
+        choose();
+        prepare(suggested.map(o=>o.item),'lean');
+      };
+    }
+    const adjust=add(actions,'button','调整推荐范围','btn');
+    adjust.onclick=()=>{choose();nav.show('risk-low');};
+    add(top,'p','估算值 · 直接删除不留备份。'+(live?'下一步会列出目标，确认后才执行。':'当前为只读预览。'),'summary-note');
+  }
+  const foot=add(el,'div',null,'guide-foot');
+  const rows=options.map(o=>o.item).filter(i=>!exclusiveMode(i));
+  for (const [key,label,color] of [['low','可再生','#297451'],['medium','按需处理','#ac791c'],['high','建议保留','#b64d43']]) {
+    const subset=rows.filter(i=>i.risk===key);
+    const button=add(foot,'button');
+    button.style.setProperty('--marker',color);
+    add(button,'span',label);
+    add(button,'b',subset.length+' 项');
+    button.disabled=!subset.length;
+    button.onclick=()=>nav.show('risk-'+key);
+    button.title='筛选'+label+'项目';
+  }
+  const ranked=rows.filter(i=>!i.keys?.length&&i.disk>0).sort((a,b)=>b.disk-a.disk).slice(0,5);
+  if(ranked.length) {
+    const details=add(el,'details');
+    add(details,'summary','占用排行 · 前 '+ranked.length+' 项');
+    for (const i of ranked) {
+      const line=add(details,'div',null,'usage-item');
+      add(line,'b',i.title);
+      add(line,'small',bytes(i.disk));
+    }
+    add(details,'p','按磁盘占用排序，排除字段编辑和整包重置、卸载。实际释放量取决于文件系统及备份方式。');
+  }
+  const audit=byId('inspect');
+  add(audit,'summary','检查范围与保留项 · '+(data.warnings?.length||0)+' 条扫描提示');
+  add(audit,'p',data.project_warning||'请核对项目保护。');
+  if (data.empty?.length) add(audit,'p','已排除 '+data.empty.length+' 个空目录 · '+data.empty.map(x=>x.name).join('、'));
+  const table=add(audit,'div',null,'checks');
+  for (const r of data.coverage||[]) {
+    if(r.mode==='env-reset'&&r.product!=='both') continue;
+    const row=add(table,'div',null,'check-line');
+    const label=products.get(r.product);
+    add(row,'span',(modes.get(r.mode)||r.mode)+(r.product==='both'?'':' · '+(label||'')));
+    add(row,'span',r.state+(r.files?' · '+r.files+' 份':''),r.state.includes('未核实')?'danger':'');
+  }
+  for (const s of data.authentication||[]) add(audit,'p',s);
+  for (const s of data.inventory||[]) add(audit,'p',s);
+  for (const s of data.warnings||[]) add(audit,'p',s);
+  add(audit,'p','未覆盖所有钥匙串条目、未知安装位置及云端数据。未核实的内容仍可能存在。');
+  if (!data.browser_scanned) {
+    add(audit,'p','Chrome 尚未检查。可在本机只读统计站点记录和共享存储，不会读取 Cookie 值或删除浏览器数据。');
+    if (live) {
+      const inspect=add(audit,'button','检查 Chrome 并更新清单','btn');
+      inspect.id='inspectChrome';
+      inspect.onclick=async()=>{
+        if (options.some(o=>o.input.checked) && !window.confirm('更新扫描会清空本页勾选，是否继续？')) return;
+        dialogState('正在只读核对 Chrome 站点存储…',true);
+        try { await post('browser',{}); location.hash='browser'; location.reload(); } catch(e) {showError(e);}
+      };
+    }
+  } else {
+    add(audit,'p','已尝试检查 Chrome。共享分区及其他浏览器请在原客户端按站点复核。');
+  }
+  postflight(byId('lastCheck'),data.previous,'上一批次 · 本次复查');
+}
+
+const fullOnly = item => ['account','legacy','features','local-site','third-site','third-login','profile'].includes(item.mode);
+const exclusiveMode = item => ['reset','uninstall','desktop-web'].includes(item.mode);
 
 function scan() {
   main.append(byId('scan').content.cloneNode(true));
@@ -678,12 +1030,17 @@ function scan() {
   notice(byId('protected'),'需要核对的项目',data.warnings,true);
   notice(byId('protected'),'保护范围',data.protected);
   const options = [];
-  const exclusive = item => ['reset','uninstall'].includes(item.mode);
-  const quick = item => item.risk === 'low' && ['cache','desktop-cache'].includes(item.mode);
+  const exclusive = exclusiveMode;
+  const quick = item => item.disk > 0 && item.files > 0 && item.risk === 'low' && ['cache','desktop-cache','third-party'].includes(item.mode);
   const selectable = item => item.selectable === true && item.mode !== 'browser' && modes.has(item.mode);
   const environment = data.items.filter(item => item.mode === 'env-reset');
   const resetBox = byId('environment');
   resetBox.hidden = !environment.length;
+  if (data.presets) {
+    const shortcut=add(resetBox,'button','查看独立凭据与 Claude-3p 登录数据','text-button');
+    shortcut.onclick=()=>{nav.show('all');document.querySelector('[data-preset=account]').click();};
+    for(const note of data.authentication||[]) add(resetBox,'p',note,'summary-note');
+  }
   const variants = [];
   for (const item of environment) {
     const label = item.product === 'both' ? '全部' : products.get(item.product) || item.product;
@@ -737,22 +1094,54 @@ function scan() {
   }
 
   const nav = navigation(environment,options,refresh);
+  const safeGuide=options.map(o=>o.item).filter(i=>quick(i)&&(!data.guide?.ids||data.guide.ids.includes(i.id)));
+  guidance(nav,options,refresh,quick);
+  if (location.hash==='#browser' && data.browser_scanned) nav.show('review');
   if (!data.items.some(selectable)) notice(byId('alerts'),'未发现可选项目',['请核对扫描范围和访问权限。']);
   byId('quick').onclick = () => {
     for (const o of options) o.input.checked = quick(o.item);
-    nav.show('cache');
+    nav.show('risk-low');
     refresh();
   };
   byId('clear').onclick = () => {
+    if (schemeChoice && !byId('guide').hidden && !options.some(o=>o.input.checked)) return schemeChoice.clear();
     for (const o of options) o.input.checked = false;
     refresh();
   };
   function refresh() {
     const chosen = options.filter(o => o.input.checked).map(o => o.item);
     const empty = chosen.length === 0;
+    const scheme=empty && !byId('guide').hidden ? schemeChoice : null;
+    byId('selectionTitle').textContent=scheme?schemeLabels[scheme.name]:'自选清理';
     const solo = chosen.some(exclusive);
+    const conflict = item => chosen.some(other=>other.path===item.path && other.id!==item.id);
+    const use=byId('useGuide');
+    if (use) {
+      const custom=chosen.length>0;
+      const exact=chosen.length===safeGuide.length&&chosen.every(i=>safeGuide.includes(i));
+      use.disabled=data.presets?(custom||use.dataset.empty==='true'):custom&&!exact;
+      if (byId('clearManual')) {
+        byId('clearManual').hidden=!custom;
+        byId('clearManual').textContent='清空自选，改用此方案';
+      }
+      use.title=custom && use.disabled?'使用右侧自选操作，或先清空选择':'';
+      if(data.presets) {
+        const status=document.querySelector('.scheme-status');
+        if(status) status.hidden=custom;
+        document.querySelector('.scheme-pane .actions').title=custom?'自选清单与方案不能同时执行':'';
+        for(const box of document.querySelectorAll('[data-scope]')) box.disabled=custom;
+      }
+    }
     for (const {input,item} of options) {
-      input.disabled = !input.checked && (solo || (!empty && exclusive(item)));
+      input.disabled = !input.checked && (solo || (!empty && exclusive(item)) || conflict(item));
+      input.title = conflict(item) ? '同一配置文件的两种修改请分批处理' : input.disabled?'此操作须单独进行，请先清空勾选。':'';
+    }
+    const shortcut=byId('desktopRemnants');
+    if (shortcut) {
+      const rows=options.filter(o=>o.item.desktop_remnant);
+      shortcut.disabled=solo;
+      shortcut.checked=rows.every(o=>o.input.checked);
+      shortcut.indeterminate=!shortcut.checked && rows.some(o=>o.input.checked);
     }
     byId('quick').disabled = solo || !options.some(o => quick(o.item));
     byId('clear').disabled = empty;
@@ -760,7 +1149,7 @@ function scan() {
     const size = chosen.reduce((n,item) => n + item.size,0);
     byId('count').textContent = '已选占用 · ' + chosen.length + ' 项';
     for (const {key,segment,sum} of nav.segments) {
-      const amount = chosen.reduce((n,item)=>n+(category(item)===key ? item.disk : 0),0);
+      const amount = chosen.reduce((n,item)=>n+(category(item)===key && !item.keys?.length ? item.disk : 0),0);
       segment.style.setProperty('--selection',(100*amount/sum)+'%');
     }
     const jump = document.querySelector('.jump');
@@ -772,6 +1161,19 @@ function scan() {
     const methods = byId('methods');
     methods.replaceChildren();
     byId('rule').textContent = '';
+    if (scheme && scheme.items.length) {
+      byId('clear').disabled=false;
+      byId('count').textContent='原路径 · '+scheme.count+' 组';
+      byId('disk').textContent=bytes(scheme.size);
+      byId('chosen').hidden=false;
+      listTargets(byId('chosenList'),scheme.items);
+      if (scheme.items.some(i=>i.keys?.length)) byId('rule').textContent='配置只改所列字段，原文件大小不计入清理量。';
+      const action=add(methods,'button',use.textContent,'btn btn-primary');
+      action.onclick=()=>use.click();
+      add(methods,'small',scheme.strategy==='full'?'备份并校验所选原件，副本可能包含私人信息。':'确认后永久删除所选文件，不留副本。');
+      add(methods,'p','可在方案内调整分组，或在下方分类中逐项自选。两种选择分开处理。','summary-note');
+      return;
+    }
     if (empty) {
       const state = add(methods,'div',null,'empty-state');
       const art = add(state,'div',null,'tray-art');
@@ -785,21 +1187,32 @@ function scan() {
       }
       return;
     }
-    const account = chosen.some(item => item.mode === 'account');
-    const lean = chosen.every(item => ['cache','desktop-cache','logs','history','desktop-state','device-records'].includes(item.mode));
-    if (account) byId('rule').textContent = '清理账号数据需要完整备份。' + loginWarning;
-    if (solo) byId('rule').textContent = '重置或卸载会影响工作资产，每次只能选择一项。';
+    const account = chosen.some(fullOnly);
+    const lean = chosen.every(item => item.permanent==='lean');
+    const purge = solo && chosen.length===1 && chosen[0].permanent==='purge';
+    if (chosen.some(i=>i.keys?.length)) byId('rule').textContent = '字段编辑只修改所列字段，文件占用计入备份量。';
+    if (account) byId('rule').textContent += '所选内容需要完整备份。'+(chosen.some(i=>['account','legacy','local-site','third-site','third-login','profile'].includes(i.mode))?loginWarning:'');
+    if (chosen.some(i=>i.desktop_remnant && i.risk!=='low')) byId('rule').textContent += '已选桌面项可能重置窗口偏好或清除排障日志。';
+    if (solo) byId('rule').textContent = chosen[0].mode==='desktop-web' ? '系统站点残留可能影响登录或离线内容，须单独核对。' : '重置或卸载会影响工作资产，每次只能选择一项。';
+    if (!solo && !lean && !account) byId('rule').textContent += '含需备份或隔离的项目。取消勾选该项后可直接删除其余文件。';
     if (!live) {
       add(methods,'p','只读预览，可核对所选项目和路径。','note');
       return;
     }
-    actionButton(methods,'full','选择备份位置后清理',chosen,'primary');
+    const simple=chosen.every(quick);
+    add(methods,'p',simple?'可重建的缓存，可直接删除。':account?'先保存原件，再执行已选修改。':'建议先隔离，可按批次恢复。','routine');
+    if (simple && lean) actionButton(methods,'lean','核对并永久删除（不备份）',chosen,'primary');
+    actionButton(methods,'full','选择备份位置后清理',chosen,account?'primary':'');
     add(methods,'small','先复制并校验约 ' + bytes(size) + ' 的原件。副本可能含有私人信息，请妥善保管。');
     if (!account) {
-      actionButton(methods,'quarantine','移入隔离区',chosen);
+      actionButton(methods,'quarantine','移入隔离区',chosen,simple?'':'primary');
       add(methods,'small','在同一磁盘保留原件与路径记录，仍占用约 ' + bytes(disk) + '。');
     }
-    if (lean) {
+    if (purge) {
+      actionButton(methods,'purge','永久删除（不备份）',chosen,'danger');
+      add(methods,'small','仅处理本项，需再次确认。历史、配置及本地工作资产可能永久丢失。');
+    }
+    if (lean && !simple) {
       actionButton(methods,'lean','永久删除（不备份）',chosen,'danger');
       add(methods,'small','直接移除所选文件，无法通过本工具恢复。');
     }
@@ -809,7 +1222,7 @@ function scan() {
 
 function actionButton(container, strategy, label, items, style) {
   const button = add(container,'button',label,style ? 'btn btn-'+style : 'btn');
-  button.prepend(icon({direct:'trash',full:'backup',lean:'trash',quarantine:'tray'}[strategy]));
+  button.prepend(icon({direct:'trash',full:'backup',lean:'trash',purge:'trash',quarantine:'tray'}[strategy]));
   button.dataset.strategy = strategy;
   button.onclick = () => prepare(items,strategy);
 }
@@ -838,6 +1251,8 @@ function dialogState(title, busy) {
   dialog.oncancel = event => { if (busy) event.preventDefault(); };
   byId('cancel').hidden = busy;
   byId('cancel').onclick = () => dialog.close();
+  byId('lossCheck').hidden = true;
+  byId('loss').checked = false;
   byId('stopCheck').hidden = true;
   byId('stopped').checked = false;
   byId('confirm').hidden = true;
@@ -868,7 +1283,7 @@ function addRescan(container) {
   };
 }
 
-async function prepare(items, strategy) {
+async function prepare(items, strategy, preset) {
   const dialog = byId('confirmation');
   if (dialog.open) return;
   let folder = null;
@@ -883,22 +1298,34 @@ async function prepare(items, strategy) {
     }
     dialogState('正在核对所选文件与保存位置…',true);
     const plan = await post('prepare',{
-      audit_id:data.audit_id, ids:items.map(item => item.id), strategy, folder
+      audit_id:data.audit_id, ids:items.map(item => item.id), strategy, folder, preset
     });
     reviewPlan(items,strategy,plan);
   } catch (error) { showError(error); }
 }
 
 function reviewPlan(items, strategy, plan) {
-  const names = {direct:'直接清理登录信息', full:'备份后清理', quarantine:'移入隔离区', lean:'永久删除'};
-  const permanent = strategy === 'direct' || strategy === 'lean';
+  const names = {direct:'直接清理登录信息', full:'备份后清理', quarantine:'移入隔离区', lean:'永久删除', purge:'整项永久删除'};
+  const purge = strategy === 'purge';
+  const permanent = purge || strategy === 'direct' || strategy === 'lean';
   dialogState('确认' + names[strategy] + (permanent ? '（不备份）' : ''),false);
   const content = byId('feedback');
   add(content,'p',plan.summary);
+  if (permanent) add(content,'p','此操作不保留原件，无法通过本工具撤销。','danger');
+  if (purge) {
+    const message=items[0].product==='desktop'?'将删除清单内的桌面应用数据，可能包括本地会话、草稿、设置和登录信息。':'将删除清单内的 Claude Code 配置、技能、插件、记忆和历史，且不提取精简资产。';
+    add(content,'p',message+' 未登记的自建文件也可能丢失。','danger');
+  }
+  if (items.some(i=>i.desktop_remnant && i.risk!=='low')) add(content,'p','本次含桌面偏好、窗口状态或诊断记录。正在排障时建议保留相关记录。','danger');
+  if (items.some(i=>i.mode==='desktop-web')) add(content,'p','将处理桌面版专属系统站点目录，可能退出登录或丢失离线数据。请先同步。','danger');
+  if (items.some(i=>i.mode.startsWith('third-'))) add(content,'p','请确认第三方客户端 Claude-3p 已退出并同意处理所列项目。','danger');
   add(content,'small',plan.count + ' 个目标，' + plan.files + ' 个文件，逻辑大小 ' + bytes(plan.size));
   listTargets(add(content,'ul'),items);
-  if (items.some(item => ['account','env-reset'].includes(item.mode))) add(content,'p',loginWarning,'danger');
-  if (items[0].mode === 'env-reset') add(content,'p','保留 Skills、Hooks、MCP、会话和项目资料。');
+  if (items.some(item => ['account','env-reset','legacy','local-site','third-login','third-site','profile'].includes(item.mode))) add(content,'p',loginWarning,'danger');
+  if (items.some(i=>i.mode==='third-logs'||i.mode==='logs')) add(content,'p','将清理已选日志与崩溃记录。仍在排查故障时，请返回取消勾选。','danger');
+  if (items.some(i=>i.mode==='profile')) add(content,'p','仅移除选中的本机凭据文件，备份仍含凭据。其他工具可能需要重新登录。远端授权需在客户端另行核实。','danger');
+  if (items.some(i=>['local-site','third-site'].includes(i.mode))) add(content,'p','涉及桌面内嵌站点。确认本地草稿、离线数据已同步，并已在桌面端退出登录。','danger');
+  if (items.length===1 && items[0].mode === 'env-reset') add(content,'p','保留 Skills、Hooks、MCP、会话和项目资料。');
   const destinations = {full:'备份和报告目录',quarantine:'隔离和报告目录'};
   add(content,'strong',destinations[strategy] || '报告目录');
   add(content,'bdi',plan.folder,'path');
@@ -908,12 +1335,29 @@ function reviewPlan(items, strategy, plan) {
   confirm.hidden = false;
   confirm.textContent = '确认' + names[strategy];
   confirm.className = permanent ? 'btn btn-destructive' : 'btn btn-primary';
-  byId('stopped').onchange = () => { confirm.disabled = !byId('stopped').checked; };
+  byId('lossCheck').hidden = !purge;
+  const texts={confirm_account:'我已核实所选登录字段和凭据属于要清理的账号，其他工具可能受影响。',confirm_sync:'我已同步所选站点的草稿和离线内容，接受可能退出登录。',confirm_history:'我确认移除本地会话、历史输入和编辑记录。'};
+  const checks=[];
+  for(const key of plan.confirmations||[]) {
+    if (key==='confirm_loss') continue;
+    const label=add(content,'label',null,'extra-ack danger');
+    const input=add(label,'input');
+    input.type='checkbox';
+    input.autocomplete='off';
+    input.dataset.ack=key;
+    add(label,'span',texts[key]);
+    checks.push({key,input});
+  }
+  const ready=()=>byId('stopped').checked && (!purge || byId('loss').checked) && checks.every(c=>c.input.checked);
+  for (const el of [byId('stopped'),byId('loss'),...checks.map(c=>c.input)]) el.onchange=()=>{confirm.disabled=!ready();};
   confirm.onclick = async () => {
-    if (!byId('stopped').checked) return;
-    dialogState('正在' + names[strategy] + '，请保持 Claude 关闭…',true);
+    if (!ready()) return;
+    const body={ticket:plan.ticket,apps_stopped:true};
+    if (purge) body.confirm_loss=true;
+    for(const c of checks) body[c.key]=true;
+    dialogState('正在' + names[strategy] + '并重新扫描，请保持相关客户端关闭…',true);
     try {
-      const response = await post('execute',{ticket:plan.ticket,apps_stopped:true});
+      const response = await post('execute',body);
       byId('confirmation').close();
       main.replaceChildren();
       result(response.result,response.report);
@@ -937,9 +1381,14 @@ function result(data, reportPath) {
     add(location,'strong','本次清理报告');
     add(location,'bdi',reportPath,'path').id = 'reportPath';
   }
+  const checked=postflight(main,data.postflight,'清理后自动复查');
+  if (live && checked && !data.postflight.error) {
+    const show=add(checked,'button','查看复查后的清单','btn btn-primary');
+    show.onclick=()=>location.reload();
+  }
   const stats = add(main,'div',null,'sheet stats');
-  const total = data.removed.length + data.edited.length + data.quarantined.length;
-  const issue = data.errors.length || data.remaining.length;
+  const total = data.removed.length + data.edited.length + data.quarantined.length + (data.emptied?.length||0);
+  const issue = data.errors.length || data.remaining.length || data.postflight?.attention || data.postflight?.error;
   const badge = add(head,'span',issue ? '部分操作待核对' : '已处理 '+total+' 项',issue ? 'outcome pending' : 'outcome');
   badge.prepend(icon(issue ? 'danger' : 'check'));
   head.prepend(badge);
@@ -951,6 +1400,8 @@ function result(data, reportPath) {
     add(stat,'strong',value);
   }
   notice(main,'执行中出现问题',data.errors,true);
+  if (data.preset) add(head,'small',schemeLabels[data.preset]);
+  if (data.asset_check && !data.login_review) notice(main,'工作资产复核',[data.asset_check.verified?'已检查的独立工作资产保持原状。':'工作资产待核实。'],!data.asset_check.verified);
   if (data.login_review) {
     const count = data.login_review.remaining_files;
     const checked = data.asset_check?.checked || [];
@@ -969,7 +1420,7 @@ function result(data, reportPath) {
     add(main,'p','隔离区中的原件仍占用空间。请按下方路径核对移入位置。','notice warning');
   }
   for (const [label,entries] of [['剩余项目',data.remaining],['已隔离',data.quarantined],
-                                ['已修改',data.edited],['已删除',data.removed]]) {
+                                ['已清空并保留目录',data.emptied||[]],['已修改',data.edited],['已删除',data.removed]]) {
     if (!entries.length) continue;
     const block = add(main,'section',null,'group');
     heading(block,label,entries.length,entries === data.remaining);

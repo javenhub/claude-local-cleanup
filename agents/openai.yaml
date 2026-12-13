@@ -1,4 +1,4 @@
 interface:
   display_name: "Claude 本机清理与恢复 2.0"
-  short_description: "在本机网页清理登录信息、选择备份位置、隔离文件并保护项目"
-  default_prompt: "使用 $claude-local-cleanup 打开本机交互面板，先核查项目保护范围，由我选择清理和备份方式。"
+  short_description: "Agent 先分析缓存、登录与残留，网页确认后清理并自动复查"
+  default_prompt: "使用 $claude-local-cleanup 先只读扫描，按本机情况推荐日常、旧账号或深度清理方案，再打开带建议的 HTML 面板，由我确认。"

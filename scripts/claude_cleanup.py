@@ -17,6 +17,10 @@ from datetime import datetime, timezone
 from contextlib import closing
 import tempfile
 import scopes
+import expanded
+import guidance
+import schemes
+import sources
 import projects
 import vault
 import report as pages
@@ -25,7 +29,7 @@ from review import audit
 
 SCHEMA = 2
 VERSION = "2.0.0"
-EXTRA = ("env-reset", "desktop-cache", "desktop-state", "logs", "account", "device-records")
+EXTRA = ("env-reset", "desktop-cache", "desktop-state", "logs", "account", "device-records") + tuple(expanded.MODES)
 MODES = ("cache", "history", "reset", "uninstall") + EXTRA
 PRODUCTS = ("code", "desktop", "both")
 DISPOSITIONS = ("delete", "quarantine")
@@ -181,6 +185,8 @@ class Context:
     def candidates(self, mode, product):
         if mode not in MODES or product not in PRODUCTS:
             raise ValueError("Invalid scope")
+        if mode in expanded.MODES:
+            return expanded.discover(self, mode, product)
         if mode in EXTRA:
             return scopes.discover(self, mode, product)
         if mode != "uninstall" and product != "code":
@@ -189,7 +195,12 @@ class Context:
 
         def add(path, kind, allow_link=False):
             path = absolute(path)
-            if not lexists(path):
+            try:
+                path.lstat()
+            except FileNotFoundError:
+                return
+            except OSError:
+                warnings.append("无法核查 " + str(path))
                 return
             try:
                 plain_parents(path)
@@ -206,9 +217,21 @@ class Context:
                     add(self.config / name, "history")
                 # Only transcripts; never whole projects/ because it also contains memory.
                 root = self.config / "projects"
-                if root.is_dir() and not linked(root):
-                    for base, dirs, files in os.walk(root, followlinks=False):
-                        dirs[:] = [d for d in dirs if not linked(Path(base) / d)]
+                try:
+                    scopes._require(root, True)
+                except FileNotFoundError:
+                    pass
+                except (ValueError, OSError):
+                    warnings.append("会话根目录未核查 · " + str(root))
+                else:
+                    for base, dirs, files in os.walk(
+                        root, followlinks=False,
+                        onerror=lambda err: warnings.append("会话目录未核查 · " + str(err.filename))
+                    ):
+                        safe_dirs = [d for d in dirs if not linked(Path(base) / d)]
+                        if len(safe_dirs) != len(dirs):
+                            warnings.append("会话子目录存在链接，未纳入扫描")
+                        dirs[:] = safe_dirs
                         for name in files:
                             parts = (Path(base) / name).relative_to(root).parts
                             transcript = len(parts) == 2 or (
@@ -280,6 +303,8 @@ class Context:
             strategy = "quarantine" if disposition == "quarantine" else "lean"
             if mode in ("account", "env-reset"):
                 strategy = "full"
+            if mode in expanded.MODES:
+                strategy = "full" if mode in expanded.FULL else "quarantine"
             if mode in ("desktop-state", "device-records"):
                 strategy = "quarantine"
         if mode == "env-reset":
@@ -418,13 +443,19 @@ def make_plan(ctx, mode, product, entries, strategy, warnings):
     return plan
 
 
-def select(ctx, data, choice):
-    entries = review.choose(ctx, data, choice)
+def select(ctx, data, choice, guide=None):
+    if guide is not None:
+        entries = schemes.select(ctx, data, choice, guide)
+    else:
+        entries = review.choose(ctx, data, choice)
     modes = {e["mode"] for e in entries}
     products = {e["product"] for e in entries}
     mode = next(iter(modes)) if len(modes) == 1 else "selection"
     product = next(iter(products)) if len(products) == 1 else "both"
     plan = make_plan(ctx, mode, product, entries, choice["strategy"], [])
+    if guide is not None:
+        plan["preset"] = choice["preset"]
+        plan["plan_id"] = review.checksum({k: v for k, v in plan.items() if k != "plan_id"})
     validate_plan(ctx, plan, require_present=True)
     return plan
 
@@ -456,9 +487,29 @@ def validate_plan(ctx, plan, require_present=False):
             raise ValueError("登录文件清单不完整或已变化，请先核查所选客户端并重新扫描")
     if strategy == "direct" and plan["mode"] != "env-reset":
         raise ValueError("无备份的登录字段清理仅限本地环境重置")
-    if strategy not in ("lean", "full", "quarantine", "direct") or plan["disposition"] != disposition:
+    if strategy == "purge":
+        review.check_strategy({plan["mode"]}, strategy)
+        product = plan["product"]
+        if product not in ("code", "desktop") or not entries:
+            raise ValueError("整项永久删除需单独核对一个产品的非空清单")
+        expected, notices = ctx.candidates(plan["mode"], product)
+        if (any(not w.startswith("INFO:") for w in notices + plan["warnings"])
+                or any(e["product"] != product or e["mode"] != plan["mode"] for e in entries)
+                or {e["path"] for e in entries} != {e["path"] for e in expected}):
+            raise ValueError("重置或卸载范围不完整或已变化，请重新扫描")
+        require_present = True
+    if strategy not in ("lean", "full", "quarantine", "direct", "purge") or plan["disposition"] != disposition:
         raise ValueError("无效备份策略")
     modes = {e["mode"] for e in entries}
+    if modes.intersection(expanded.MODES):
+        review.check_strategy(modes, strategy)
+    schemes.check_login(ctx, entries, strategy)
+    if modes & (schemes.CREDENTIALS | expanded.SITE_MODES):
+        require_present = True
+    for group_mode in modes & (expanded.SITE_MODES | {"third-login"}):
+        group, problems = ctx.candidates(group_mode, "desktop")
+        if problems or {e["path"] for e in group} != {e["path"] for e in entries if e["mode"] == group_mode}:
+            raise ValueError("站点或第三方登录清单已变化或不完整，已停止，请重新扫描")
     if ("account" in modes and strategy != "full") or (modes & review.EXCLUSIVE and len(modes) > 1):
         raise ValueError("操作范围与备份策略不兼容")
     if modes and (plan["mode"] != (next(iter(modes)) if len(modes) == 1 else "selection")):
@@ -476,7 +527,10 @@ def validate_plan(ctx, plan, require_present=False):
         plain_parents(path)
         key = entry["mode"], entry["product"]
         if key not in allowed:
-            raw, warnings = ctx.candidates(*key)
+            if key[0] in schemes.LOGIN:
+                raw = schemes.login_candidates(ctx, *key)
+            else:
+                raw, warnings = ctx.candidates(*key)
             allowed[key] = {item["path"]: item for item in raw}
         if not lexists(path) and not require_present:
             continue
@@ -539,7 +593,10 @@ def remove_entry(path, entry):
 
 
 def protect_outputs(ctx, out, entries=()):
-    exclusions = list(entries) + [{"path": str(ctx.config)}, {"path": str(ctx.home / ".claude")}]
+    exclusions = list(entries) + [
+        {"path": path} for path in
+        (expanded.base(ctx) / "Claude-3p", ctx.config, ctx.home / ".claude", sources.profile_root(ctx))
+    ]
     raw, _ = ctx.candidates("uninstall", "both")
     return safe_output(out, exclusions + raw)
 
@@ -565,12 +622,14 @@ def asset_snapshot(ctx, product):
             if ctx.system == "Darwin"
             else ctx.appdata / "Claude"
         )
-        paths.append(desktop / "claude_desktop_config.json")
+        for root in (desktop, desktop.with_name("Claude-3p")):
+            paths.extend(root / name for name in ("claude_desktop_config.json", "mcp-user-tool-toggles.json"))
     snapshot = {}
     for path in paths:
         plain_parents(path)
         if lexists(path):
-            snapshot[path.name] = vault.fingerprint(path)["sha256"]
+            name = "Claude-3p/" + path.name if path.parent.name == "Claude-3p" else path.name
+            snapshot[name] = vault.fingerprint(path)["sha256"]
     return snapshot
 
 
@@ -603,6 +662,7 @@ def apply(ctx, plan, out, execute=False, apps_stopped=False):
     labels = {
         "direct": "仅移除已确认的登录字段，未创建原件副本",
         "lean": "直接删除 · 已删除的目标无完整副本",
+        "purge": "整项永久删除 · 未保留原件或精简资产副本",
         "full": "完整备份 · full-backup",
         "quarantine": "同卷隔离 · quarantine",
     }
@@ -628,22 +688,27 @@ def apply(ctx, plan, out, execute=False, apps_stopped=False):
         native_steps="系统卸载、登出、钥匙串及其他应用操作需单独核实",
     )
     environment = plan["mode"] == "env-reset"
+    if plan.get("preset"):
+        result["preset"] = plan["preset"]
+    watch = environment or any(e["mode"] in schemes.CREDENTIALS | expanded.SITE_MODES | {"features"}
+                               for e in entries)
     baseline = None
+    if watch:
+        result["asset_check"] = dict(verified=False, protected=review.ENV_KEEP if environment else review.ENV_KEEP[:2])
     if environment:
-        result["asset_check"] = dict(verified=False, protected=review.ENV_KEEP)
         result["login_review"] = dict(remaining_files=None, manual=review.manual_steps(plan["product"]))
     write_json(out / "reviewed-plan.json", plan)
     checkpoint(out, result)
     moved = []
     try:
-        if environment:
+        if watch:
             baseline = asset_snapshot(ctx, plan["product"])
         if strategy == "full" and present:
             result["backup"] = vault.create(ctx.home, present, out / "full-backup")
             for saved, entry in zip(result["backup"]["entries"], todo):
                 if saved["sha256"] != entry["snapshot"]["sha256"]:
                     raise ValueError("备份与已审核的快照不一致")
-        if any(e["kind"] == "code-data" for e in todo):
+        if strategy != "purge" and any(e["kind"] == "code-data" for e in todo):
             assets = backup(ctx, out / "reusable-assets")
             result["assets"] = assets
             if not result["backup"]:
@@ -662,7 +727,7 @@ def apply(ctx, plan, out, execute=False, apps_stopped=False):
         if strategy == "full" and present:
             vault.verify(ctx.home, out / "full-backup")
         ensure_runtime_idle(ctx)
-        if environment and asset_snapshot(ctx, plan["product"]) != baseline:
+        if watch and asset_snapshot(ctx, plan["product"]) != baseline:
             raise ValueError("备份期间工作资产发生变化，重新核对后再处理")
         if validate_plan(ctx, plan) != present:
             raise ValueError("备份期间目标已改变，请重新扫描")
@@ -675,6 +740,9 @@ def apply(ctx, plan, out, execute=False, apps_stopped=False):
             plain_parents(path)
             if identity(path) != entry["identity"] or vault.fingerprint(path) != entry["snapshot"]:
                 raise ValueError("目标在执行期间发生变化 · " + name)
+            issues = projects.inspect(ctx, [entry])
+            if issues:
+                raise ValueError(" ".join(issues))
             if strategy == "quarantine":
                 destination = Path(destinations[name])
                 plain_parents(destination)
@@ -686,25 +754,46 @@ def apply(ctx, plan, out, execute=False, apps_stopped=False):
                 if vault.fingerprint(destination)["sha256"] != entry["snapshot"]["sha256"]:
                     raise ValueError("隔离副本校验失败")
             elif entry.get("keys"):
-                scopes.edit_account(path, entry["keys"], entry["raw_hash"])
+                if entry["mode"] == "guided-merged":
+                    scopes.edit_account(path, entry["keys"], entry["raw_hash"], allowed=scopes.ACCOUNT_KEYS + expanded.FEATURES)
+                elif entry["mode"] == "features":
+                    scopes.edit_account(path, entry["keys"], entry["raw_hash"], allowed=expanded.FEATURES)
+                else:
+                    scopes.edit_account(path, entry["keys"], entry["raw_hash"])
                 result["edited"].append(name)
+            elif entry.get("preserve_root") and strategy == "lean":
+                # Cache -> Cache.noindex is the only supported cache alias.
+                # Keep the directory inode and the link. Never descend into a new link.
+                children = list(path.iterdir())
+                if vault.fingerprint(path) != entry["snapshot"] or identity(path) != entry["identity"]:
+                    raise ValueError("缓存已变化，请重新扫描")
+                for child in children:
+                    plain_parents(child)
+                    remove_entry(child, entry)
+                if any(path.iterdir()):
+                    raise ValueError("缓存目录已重新出现内容，需复查")
+                result.setdefault("emptied", []).append(name)
             else:
                 remove_entry(path, entry)
                 result["removed"].append(name)
-            if not entry.get("keys") and lexists(path):
+            if not entry.get("keys") and name not in result.get("emptied", []) and lexists(path):
                 raise ValueError("目标仍然存在 · " + name)
             result["remaining"] = [e["path"] for e in todo[index + 1 :]]
             result["current"] = None
             checkpoint(out, result)
     except Exception as exc:
         result["errors"].append(str(exc))
-    if environment:
+    if watch:
         try:
             check = result["asset_check"]
             check["verified"] = baseline is not None and baseline == asset_snapshot(ctx, plan["product"])
             check["checked"] = sorted(baseline or {})
             if not check["verified"] and not result["errors"]:
                 result["errors"].append("工作资产发生变化，请核查执行记录")
+        except (OSError, ValueError, RuntimeError) as exc:
+            result["errors"].append("工作资产复核失败 · " + type(exc).__name__)
+    if environment:
+        try:
             remaining, notices = ctx.candidates("env-reset", plan["product"])
             result["login_review"]["remaining_files"] = len(remaining)
             if remaining or notices:
@@ -718,7 +807,9 @@ def apply(ctx, plan, out, execute=False, apps_stopped=False):
         except Exception as exc:
             result["errors"].append("隔离登记失败，请保留路径映射 · " + str(exc))
     result["remaining"] = [
-        e["path"] for e in todo if lexists(Path(e["path"])) and e["path"] not in result["edited"]
+        e["path"] for e in todo
+        if lexists(Path(e["path"])) and e["path"] not in result["edited"]
+        and e["path"] not in result.get("emptied", [])
     ]
     try:
         result["after_bytes"] = sum(vault.fingerprint(p)["disk"] for p in present if lexists(p))
@@ -823,7 +914,10 @@ def execute_cli(ctx, args):
     if args.command == "panel":
         import panel
 
-        return panel.launch(ctx, args.out or default_panel_folder(ctx), args.browser, not args.no_open)
+        advice = read_object(absolute(args.advice)) if args.advice else None
+        return panel.launch(ctx, args.out or default_panel_folder(ctx), args.browser, not args.no_open, advice)
+    if args.command == "brief":
+        return guidance.brief(audit(ctx, args.browser))
     if args.command in (None, "audit"):
         data = audit(ctx, getattr(args, "browser", False))
         if not getattr(args, "out", None):
@@ -842,7 +936,7 @@ def execute_cli(ctx, args):
     if args.command == "browser":
         return dict(profiles=scopes.browser(ctx), dry_run=True)
     if args.command == "plan":
-        product = args.product or (
+        product = args.product or (expanded.MODES.get(args.mode) or [None])[0] or (
             "both"
             if args.mode in ("uninstall", "logs", "account", "env-reset")
             else "desktop"
@@ -859,13 +953,15 @@ def execute_cli(ctx, args):
                 "lean"
                 if args.mode in review.LIGHT
                 else "full"
-                if (args.mode in ("account", "env-reset") or args.disposition == "delete")
+                if (args.mode in ("account", "env-reset") or args.mode in expanded.FULL or args.disposition == "delete")
                 else "quarantine"
             )
         if args.disposition == "delete" and strategy == "quarantine":
             raise ValueError("处理方式和备份策略冲突")
         review.check_strategy({args.mode}, strategy)
         plan = ctx.plan(args.mode, product, strategy=strategy)
+        if strategy == "purge":
+            validate_plan(ctx, plan, require_present=True)
         return save_plan(ctx, plan, args.out)
     if args.command == "select":
         plan = select(ctx, read_object(args.audit), read_object(args.selection))
@@ -880,6 +976,12 @@ def execute_cli(ctx, args):
     if args.command == "apply":
         file = absolute(args.plan)
         plan = read_object(file)
+        if args.execute and "confirm_account" in schemes.confirmations(plan) and not args.confirm_account:
+            raise ValueError("请确认所选本地凭据仅属于待清理账号 --confirm-account")
+        if args.execute and "confirm_sync" in schemes.confirmations(plan) and not args.confirm_sync:
+            raise ValueError("请确认离线内容已同步 --confirm-sync")
+        if args.execute and plan["strategy"] == "purge" and not args.confirm_loss:
+            raise ValueError("整项永久删除不留备份，需单独确认 --confirm-loss")
         if any(contains(Path(e["path"]), file) for e in plan["entries"]):
             raise ValueError("清单位于处理目标内")
         review.check_strategy({e["mode"] for e in plan["entries"]}, plan["strategy"])
@@ -908,6 +1010,9 @@ def main():
     parser.add_argument("--version", action="version", version=VERSION)
     sub = parser.add_subparsers(dest="command")
     live = sub.add_parser("panel", help="打开仅限本机的交互式清理面板")
+    live.add_argument("--advice", help="Agent 的本机建议 JSON，仅显示文字和筛选已核实缓存")
+    brief = sub.add_parser("brief", help="输出给 Agent 的只读统计，不含原始路径和登录值")
+    brief.add_argument("--browser", action="store_true", help="经用户选择，附带 Chrome 只读检查")
     live.add_argument("--out", help="隔离区与本地操作记录的父目录")
     live.add_argument("--browser", action="store_true", help="只读检查 Chrome")
     live.add_argument("--no-open", action="store_true", help="在终端显示本机临时链接，不自动打开浏览器")
@@ -918,7 +1023,7 @@ def main():
     plan = sub.add_parser("plan", help="生成单一范围清单")
     plan.add_argument("--mode", choices=MODES, required=True)
     plan.add_argument("--product", choices=PRODUCTS)
-    plan.add_argument("--strategy", choices=("lean", "full", "quarantine", "direct"))
+    plan.add_argument("--strategy", choices=("lean", "full", "quarantine", "direct", "purge"))
     plan.add_argument("--disposition", choices=DISPOSITIONS)
     selection = sub.add_parser("select", help="按已有选择文件核实并锁定范围（兼容旧版）")
     selection.add_argument("--audit", required=True)
@@ -927,6 +1032,9 @@ def main():
     backup_cmd.add_argument("--plan")
     run = sub.add_parser("apply", help="预览或执行已核实清单")
     run.add_argument("--plan", required=True)
+    run.add_argument("--confirm-account", action="store_true", help="确认所选凭据和字段的账号归属")
+    run.add_argument("--confirm-sync", action="store_true", help="确认站点离线内容已同步")
+    run.add_argument("--confirm-loss", action="store_true", help="确认整项永久删除且不保留资产副本")
     editor = sub.add_parser("editor-state", help="仅用于已授权的编辑器卸载流程")
     sub.add_parser("backups", help="列出并校验批次").add_argument("--parent", required=True)
     sub.add_parser("verify", help="校验批次").add_argument("--batch", required=True)

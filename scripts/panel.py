@@ -16,6 +16,8 @@ import claude_cleanup as core
 import report
 import review
 import vault
+import guidance
+import schemes
 
 
 def pick_directory():
@@ -97,10 +99,12 @@ def operation_lock(ctx):
 
 
 class Session:
-    def __init__(self, ctx, base, include_browser=False):
+    def __init__(self, ctx, base, include_browser=False, advice=None):
         self.ctx = ctx
         self.base = base
         self.include_browser = include_browser
+        self.advice = advice
+        self.last_operation = None
         self.audit = None
         self.pending = None
         self.picked = None
@@ -111,6 +115,15 @@ class Session:
         self.pending = self.picked = self.audit = None
         self.audit = core.audit(self.ctx, self.include_browser)
         return {"ok": True}
+
+    def page(self):
+        data = review.public(self.audit)
+        data["live"] = True
+        data["guide"] = guidance.recommendation(self.audit, self.advice)
+        data["presets"] = guidance.presets(self.audit, data["guide"])
+        if self.last_operation:
+            data["previous"] = guidance.verify(*self.last_operation, self.audit)
+        return data
 
     def choose(self):
         self.pending = self.picked = None
@@ -126,7 +139,8 @@ class Session:
         self.pending = None
         if self.audit is None:
             raise ValueError("请重新扫描")
-        if set(payload) != {"audit_id", "ids", "strategy", "folder"}:
+        fields = {"audit_id", "ids", "strategy", "folder"}
+        if set(payload) not in (fields, fields | {"preset"}):
             raise ValueError("请选择当前面板中的项目")
         strategy = payload["strategy"]
         parent = self.base
@@ -139,7 +153,8 @@ class Session:
                 raise ValueError("备份目录已变更，请重新选择")
         elif payload["folder"] is not None:
             raise ValueError("仅完整备份接受选择的文件夹")
-        plan = core.select(self.ctx, self.audit, payload)
+        guide = guidance.recommendation(self.audit, self.advice) if "preset" in payload else None
+        plan = core.select(self.ctx, self.audit, payload, guide)
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         out = core.protect_outputs(
             self.ctx, parent / ("Claude-" + stamp + "-" + secrets.token_hex(4)), plan["entries"]
@@ -169,14 +184,22 @@ class Session:
             count=len(entries),
             size=size,
             summary=summary,
+            confirmations=sorted(schemes.confirmations(plan)),
         )
 
     def execute(self, payload):
-        if set(payload) != {"ticket", "apps_stopped"} or payload["apps_stopped"] is not True:
+        if payload.get("apps_stopped") is not True:
             raise ValueError("请先退出相关 Claude 应用并在面板中确认")
-        if not self.pending or payload["ticket"] != self.pending[0]:
+        if not self.pending or payload.get("ticket") != self.pending[0]:
             raise ValueError("操作已失效或已处理，请重新核对清单")
         _, expires, plan, out, identity = self.pending
+        fields = {"ticket", "apps_stopped"}
+        for field in schemes.confirmations(plan):
+            fields.add(field)
+            if payload.get(field) is not True:
+                raise ValueError("请核对所选账号、离线内容及数据丢失风险")
+        if set(payload) != fields:
+            raise ValueError("确认信息与清单不匹配")
         self.pending = None
         if time.monotonic() > expires:
             raise ValueError("本次确认已过期，请重新核对")
@@ -188,18 +211,82 @@ class Session:
             # Consume the scan before writing so an interruption requires a fresh scan.
             self.audit = self.picked = None
             result = core.apply(self.ctx, plan, out, execute=True, apps_stopped=True)
+            # Rebuild from disk, never reuse the pre-cleanup catalog or an earlier ticket.
+            self.last_operation = (plan["entries"], result)
+            try:
+                self.refresh()
+                result["postflight"] = guidance.verify(*self.last_operation, self.audit)
+                if "confirm_account" in schemes.confirmations(plan) or plan.get("preset") in ("account", "deep"):
+                    result["postflight"]["authentication"] = self.audit["authentication"]
+                    result["postflight"]["pending_auth"] = sum(
+                        i["files"] for i in self.audit["items"] if i["selectable"] and (
+                            i["mode"] in ("third-login", "legacy", "profile") or
+                            i["mode"] == "env-reset" and i["product"] != "both"
+                        )
+                    )
+            except (ValueError, OSError, RuntimeError, RecursionError):
+                result["postflight"] = {"error": "重新扫描失败。请核对批次报告，不要重复执行。"}
+            try:
+                core.checkpoint(out, result)
+                fresh = out / "verified.html"
+                core.write_private(fresh, report.render_result(result))
+                os.replace(fresh, out / "result.html")
+            except (ValueError, OSError):
+                result["warnings"].append("复查信息写入失败，原处理报告仍需核实。")
         visible = {k: v for k, v in result.items() if k not in ("backup", "vault", "assets")}
         return dict(result=visible, folder=str(out), report=str(out / "result.html"))
+
+    def reveal(self, data):
+        if (not self.audit or set(data) != {"audit_id", "id", "index"}
+                or self.audit["audit_id"] != data["audit_id"]):
+            raise ValueError("请在当前清单中选择位置")
+        entries = self.audit["catalog"].get(data["id"], [])
+        i = data["index"]
+        if type(i) is not int or i < 0 or i >= len(entries):
+            raise ValueError("目标未核实")
+        entry = entries[i]
+        path = Path(entry["path"])
+        if entry["mode"] in review.EXCLUSIVE or not path.is_relative_to(self.ctx.home):
+            raise ValueError("此项不提供定位")
+        core.plain_parents(path)
+        if core.linked(path) or core.identity(path) != entry["identity"]:
+            raise ValueError("文件已变化，请重新扫描")
+        # Reveal in the file manager only. Never run or open the selected file.
+        if sys.platform == "darwin":
+            command = ["/usr/bin/open", "-R", str(path)]
+        elif os.name == "nt":
+            command = ["explorer.exe", "/select,", str(path)]
+        else:
+            raise ValueError("当前系统不支持定位")
+        try:
+            subprocess.run(command, check=True, capture_output=True, timeout=15)
+        except (subprocess.SubprocessError, OSError):
+            raise ValueError("无法在文件管理器中定位，路径见详情") from None
+        return {"ok": True}
 
     def post(self, action, data):
         if not isinstance(data, dict):
             raise ValueError("请求格式无效")
+        if action == "reveal":
+            return self.reveal(data)
         if action == "prepare":
             return self.prepare(data)
         if action == "execute":
             return self.execute(data)
         if data:
             raise ValueError("不接受额外参数")
+        if action == "keychain":
+            if sys.platform != "darwin" or self.ctx.system != "Darwin":
+                raise ValueError("仅 macOS 支持钥匙串访问")
+            try:
+                subprocess.run(["/usr/bin/open", "-b", "com.apple.keychainaccess"],
+                               check=True, capture_output=True, timeout=10)
+            except (OSError, subprocess.SubprocessError) as exc:
+                raise ValueError("无法自动打开，请在 macOS 钥匙串访问中核对指定服务名。") from exc
+            return {"ok": True}
+        if action == "browser":
+            self.include_browser = True
+            return self.refresh()
         if action == "refresh":
             return self.refresh()
         if action == "choose":
@@ -286,10 +373,14 @@ class Handler(BaseHTTPRequestHandler):
             if not post:
                 if session.audit is None:
                     return self.send(200, LOADING)
-                data = review.public(session.audit)
-                data["live"] = True
+                data = session.page()
                 page = report.render(data).replace("connect-src 'none'", "connect-src 'self'")
-                return self.send(200, page)
+                self.send(200, page)
+                if getattr(self.server, "announce", False):
+                    self.server.announce = False
+                    source = "Agent 建议" if data["guide"]["source"] == "agent" else "本机建议"
+                    print(f"已向本机浏览器提供确认页 · {source} · 推荐缓存 {len(data['guide']['ids'])} 项", flush=True)
+                return
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 256 * 1024:
                 raise ValueError("请求大小无效")
@@ -324,11 +415,12 @@ def server(session):
     return httpd
 
 
-def launch(ctx, out, include_browser=False, open_page=True):
-    session = Session(ctx, core.absolute(out), include_browser)
+def launch(ctx, out, include_browser=False, open_page=True, advice=None):
+    session = Session(ctx, core.absolute(out), include_browser, advice)
     with server(session) as httpd:
         url = httpd.origin + httpd.prefix
         httpd.timeout = 1
+        httpd.announce = True
         print("面板仅限本机访问。空闲 30 分钟自动退出，结束时可按 Ctrl+C。", flush=True)
         if open_page:
             if sys.platform == "darwin":

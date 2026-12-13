@@ -34,3 +34,7 @@ macOS 实践覆盖：native、Claude-3p 数据/虚拟机、VS Code 注册/目录
 基于 [javenhub/claude-local-cleanup](https://github.com/javenhub/claude-local-cleanup/tree/07082146ad32e2c92409f6b39324074eff69bb37) 升级。参考 [Pluviobyte/claude-ban-clean](https://github.com/Pluviobyte/claude-ban-clean/tree/3b1698030aace5bbd1ae27df48b4906331d161ab) 的范围区分、账号字段和备份复核思路。v2 使用独立的选择清单、目录树摘要、离线 HTML 和批次恢复实现。执行时无需安装参考技能。
 
 macOS 实机只读检查识别到 Cache 指向同级 Cache.noindex 的布局。应用版本与发行渠道会影响实际文件，按本机结果处理。Windows 仍需实机验证。
+
+## 扩展核对与建议
+
+在上述固定版本基础上补充了 macOS 系统诊断、崩溃登记、ByHost 偏好、非标准配置副本、用量文件、桌面内嵌存储和 Claude-3p 缓存。按归属和文件类型核对，未照搬宽泛的名称匹配或整目录移除。模型功能缓存独立于登录字段。保留本地标识、时区和运行模式。浏览器核对详见 [站点流程](browser.md)。交互采用 storage-analyzer 的先分析、按风险分级和用户确认思路。运行时不依赖其他技能。

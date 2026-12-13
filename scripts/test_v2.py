@@ -71,6 +71,22 @@ class Workflow(unittest.TestCase):
         self.assertEqual(code, 0, stderr.getvalue())
         return json.loads(stdout.getvalue())
 
+    def test_cli_purge_needs_separate_confirmation(self):
+        source = self.put(".claude/cache/data")
+        plan = self.base / "plan.json"
+        self.cli("plan", "--mode", "reset", "--strategy", "purge", "--out", plan)
+        args = ("apply", "--plan", plan, "--out", self.base / "batch")
+        self.assertTrue(self.cli(*args)["dry_run"])
+        flags = ("--execute", "--apps-stopped")
+        parsed = c.argparse.Namespace(command="apply", plan=plan, out=self.base / "batch",
+                                      execute=True, apps_stopped=True, confirm_loss=False)
+        with self.assertRaisesRegex(ValueError, "confirm-loss"):
+            c.execute_cli(self.ctx, parsed)
+        self.assertTrue(source.exists())
+        result = self.cli(*args, *flags, "--confirm-loss")
+        self.assertEqual(result["strategy"], "purge")
+        self.assertFalse(source.exists())
+
     def test_default_cli_is_read_only(self):
         file = self.put(".claude/cache/data")
         self.assertIn("audit_id", self.cli())

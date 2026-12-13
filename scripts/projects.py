@@ -6,6 +6,7 @@ import stat
 import unicodedata
 
 import scopes
+import sources
 
 
 def _desktop(ctx):
@@ -106,12 +107,19 @@ def inspect(ctx, entries):
     projects, workspaces = set(), set()
     unchecked = 0
     directories = {}
+    app_roots = set()
+    desktop = _desktop(ctx)
+    profile = sources.profile_root(ctx)
     for entry in entries:
         if entry.get("keys") or entry["kind"] == "transcript":
             continue
         try:
             root = Path(entry["path"])
             info = _local_stat(ctx, root, allow_leaf_link=entry["kind"] == "native-executable")
+            # A cleanup shortcut must not carve caches out of an app root that is itself a project.
+            for app in (desktop, desktop.with_name("Claude-3p"), profile, profile / "credentials"):
+                if app in root.parents:
+                    app_roots.add(app)
             if stat.S_ISDIR(info.st_mode):
                 directories[root] = info.st_dev
             elif stat.S_ISREG(info.st_mode):
@@ -121,12 +129,18 @@ def inspect(ctx, entries):
         except (OSError, ValueError):
             unchecked += 1
     warnings = []
-    if directories:
+    if directories or app_roots:
         try:
             recorded = {_key(path) for path in _recorded(ctx)}
         except (OSError, ValueError):
             recorded = set()
-            warnings.append(f"无法读取项目记录，已阻止清理 {len(directories)} 个目录。")
+            warnings.append("无法读取项目记录，已阻止清理。")
+        for app in app_roots:
+            try:
+                if _key(app) in recorded or any(e.name.casefold() == ".git" for e in app.iterdir()):
+                    projects.add(app)
+            except OSError:
+                unchecked += 1
         for root, device in directories.items():
             try:
                 _scan(ctx, root, device, recorded, projects, workspaces)

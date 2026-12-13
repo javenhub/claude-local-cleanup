@@ -40,6 +40,7 @@ def example():
                 disk=8192,
                 files=1,
                 selectable=mode != "browser",
+                permanent="purge" if mode in ("reset","uninstall") else None if mode in ("account","env-reset","browser") else "lean",
                 risk="low" if mode in ("cache", "desktop-cache", "logs") else "high",
             )
         )
@@ -290,7 +291,7 @@ class ReportTests(unittest.TestCase):
             get('clear').click();
             for (const mode of ['reset', 'uninstall']) {
               box(mode).click();
-              check(box('cache').disabled && unavailable('lean') && !unavailable('quarantine'));
+              check(box('cache').disabled && unavailable('lean') && !unavailable('purge') && !unavailable('quarantine'));
               box(mode).click();
             }
             check(!box('browser'));

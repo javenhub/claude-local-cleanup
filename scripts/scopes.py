@@ -171,8 +171,10 @@ def discover(ctx, mode, product):
                         raise ValueError("未核实的缓存链接")
                     alias = True
                     path = sibling
+                    entry["preserve_root"] = True
                     entry["note"] = (
-                        "移除同级 Cache.noindex 实体目录后，Cache 链接将悬空，直至目标目录重建。"
+                        "直接清理保留 Cache.noindex 目录及链接。隔离或备份后移除整目录，"
+                        "链接将在应用重建或恢复前暂时悬空。"
                     )
             directory = kind in ("desktop-logs", "code-logs", "desktop-cache")
             _require(path, directory)
@@ -193,10 +195,10 @@ def discover(ctx, mode, product):
     return list(entries.values()), warnings
 
 
-def _remove_members(raw, keys):
+def _remove_members(raw, keys, allowed=LOGIN_KEYS):
     """Retain raw member text so large numbers and escapes survive the edit."""
     data = _account_data(raw)
-    if not keys or not set(keys) <= set(LOGIN_KEYS) or not set(keys) <= data.keys():
+    if not keys or not set(keys) <= set(allowed) or not set(keys) <= data.keys():
         raise ValueError("账号字段与清单不符")
     text = raw.decode("utf-8-sig")
     decoder = json.JSONDecoder(parse_int=str, parse_float=str)
@@ -224,7 +226,7 @@ def _remove_members(raw, keys):
     return result
 
 
-def edit_account(path, keys, expected_sha256):
+def edit_account(path, keys, expected_sha256, *, allowed=LOGIN_KEYS):
     """Only update selected top-level fields in a previously verified, backed-up file."""
     if "claudeAiOauth" in keys and path.name != ".credentials.json":
         raise ValueError("登录凭据字段仅限 Claude Code 凭据文件")
@@ -232,7 +234,7 @@ def edit_account(path, keys, expected_sha256):
     raw = path.read_bytes()
     if hashlib.sha256(raw).hexdigest() != expected_sha256:
         raise ValueError("账号配置自预览后已变动")
-    result = _remove_members(raw, keys)
+    result = _remove_members(raw, keys, allowed)
     fd, name = tempfile.mkstemp(dir=path.parent, prefix=".claude-edit-")
     try:
         with os.fdopen(fd, "wb") as stream:
@@ -258,7 +260,8 @@ def edit_account(path, keys, expected_sha256):
         raise ValueError("账号配置写入后复核失败，请核对备份及当前文件")
 
 
-def _cookie_count(path):
+def _safe_query(path, read):
+    """Only query a closed, rollback-mode SQLite file. Never open WAL or sidecars."""
     # SQLite may create shared-memory sidecars even on read-only WAL connections.
     _require(path, False)
     for suffix in ("-wal", "-shm", "-journal"):
@@ -274,17 +277,83 @@ def _cookie_count(path):
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=0)) as db:
         db.execute("PRAGMA query_only=ON")
         db.execute("PRAGMA trusted_schema=OFF")
+        return read(db)
+
+
+def _cookie_count(path, include_partitions=False):
+    def read(db):
         where = " OR ".join(["host_key = ? OR host_key LIKE ?"] * len(SITES))
         params = [v for site in SITES for v in (site, "%." + site)]
-        return db.execute("SELECT count(*) FROM cookies WHERE " + where, params).fetchone()[0]
+        total = db.execute("SELECT count(*) FROM cookies WHERE " + where, params).fetchone()[0]
+        if not include_partitions:
+            return total
+        # Do not retrieve cookie names, values, top-frame site keys or third-party hosts.
+        cols = {r[1] for r in db.execute("PRAGMA table_info(cookies)")}
+        if "top_frame_site_key" not in cols:
+            return total, None
+        partitions = ["https://" + s for s in SITES]
+        count = db.execute(
+            "SELECT count(*) FROM cookies WHERE top_frame_site_key IN (?,?,?)", partitions
+        ).fetchone()[0]
+        return total, count
+    return _safe_query(path, read)
+
+
+def _quota_count(path):
+    def read(db):
+        columns = {c[1] for c in db.execute("PRAGMA table_info(buckets)")}
+        if "host" not in columns:
+            raise ValueError("配额格式未核实")
+        where = " OR ".join(["host = ? OR host LIKE ?"] * len(SITES))
+        params = [v for site in SITES for v in (site, "%." + site)]
+        return db.execute("SELECT count(*) FROM buckets WHERE " + where, params).fetchone()[0]
+    return _safe_query(path, read)
+
+
+def _other_stores(profile):
+    # Presence of a shared store is not proof of any particular site's data.
+    shared = []
+    details = []
+    for name in ("Local Storage", "Session Storage", "Service Worker", "WebStorage",
+                 "SharedStorage", "File System", "Storage/ext"):
+        try:
+            _inspect(profile / name)
+            shared.append(name)
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError):
+            details.append(name + " 未核查（受限或链接）")
+    if shared:
+        details.append("共享存储存在，站点归属未核查 · " + "、".join(shared))
+    for name in ("WebStorage/QuotaManager", "QuotaManager"):
+        try:
+            details.append("目标域配额登记 " + str(_quota_count(profile / name)) + " 条")
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError, sqlite3.Error):
+            details.append("配额登记未核查（锁定或版本差异）")
+    extension = "fcoeoabgfenejglbffodgkkbkcdhcgfn"
+    for folder in ("Extensions", "Local Extension Settings", "Sync Extension Settings",
+                   "IndexedDB/chrome-extension_" + extension + "_0.indexeddb.leveldb"):
+        target = profile / folder if "/" in folder else profile / folder / extension
+        try:
+            _require(target, True)
+            details.append("发现候选扩展目录，需在扩展管理页确认 · " + folder.split("/")[0])
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError):
+            details.append("扩展存储未核查")
+    return details
 
 
 def _profile_summary(profile):
     details = []
     for relative in ("Network/Cookies", "Cookies"):
         try:
-            count = _cookie_count(profile / relative)
+            count, partitions = _cookie_count(profile / relative, True)
             details.append(f"{relative} 的目标域 Cookie {count} 条")
+            details.append("顶层站点分区未核查" if partitions is None else
+                           f"已知顶层站点分区 {partitions} 条（可能重叠）")
         except FileNotFoundError:
             continue
         except (sqlite3.Error, OSError, ValueError):
@@ -303,6 +372,7 @@ def _profile_summary(profile):
         except (OSError, ValueError):
             problem.append("未核查")
     details.append(f"目标域 IndexedDB {count} 个目录" + ("（部分未核查）" if problem else ""))
+    details.extend(_other_stores(profile))
     return profile.name + "：" + "，".join(details)
 
 
@@ -324,7 +394,9 @@ def browser(ctx):
     if not results:
         results.append("未发现 Chrome 默认位置的常规资料目录。")
     results.append(
-        "只读统计 claude.ai、claude.com、anthropic.com 及子域。其他分区、共享存储和扩展需在 Chrome 手动核查。"
+        "仅核对 Chrome 常规资料下的 claude.ai、claude.com、anthropic.com 及子域。"
+        "第三方分区、共享存储、扩展与其他浏览器（含 Ego Lite）未完整核实。"
+        "请在相应浏览器的站点数据设置内核对归属，保留其他站点数据。"
     )
     return results
 

@@ -6,7 +6,7 @@
 - native 常见：`~/.local/bin/claude`、`~/.local/share/claude`、`~/.local/state/claude`。
 - Code：`~/.claude`、`~/.claude.json`、实际 `CLAUDE_CONFIG_DIR`；有自定义目录时还检查默认目录的旧数据，但不自动删除旧根。
 - 枚举 `/Applications`、`~/Applications` 的 `.app/Contents/Info.plist` 确认 bundle ID/产品；符号链接不跟随删除目标。
-- `~/Library/{Application Support,Caches,Preferences,Logs,Saved Application State,HTTPStorages,WebKit}` 按已确认 app name/bundle ID 定位。`Claude-3p` 只是本次遇到的 fork，v2 已从自动候选中排除。
+- `~/Library/{Application Support,Caches,Preferences,Logs,Saved Application State,HTTPStorages,WebKit}` 按已确认 app name/bundle ID 定位。`Claude-3p` 独立扫描缓存、日志、登录字段和站点存储，不整目录移除。
 - `ps -axo pid=,comm=` 只输出 PID/程序路径，避免完整命令行中的凭据。
 - 定位 shell 别名和专属变量，敏感值不输出；共享 `~/.local/bin` PATH 保留。
 
@@ -27,7 +27,7 @@
 
 优先 `claude auth logout`（帮助确认支持）或 `/logout`。本机曾遇到 `Claude Code-credentials` 和 `Claude Safe Storage`；其他版本、配置目录可能使用哈希变体。名称必须来自实际可验证来源，不能照搬文章小写名就宣称覆盖全部。
 
-对已核实的精确 service 使用 `security find-generic-password -s <名称>`，程序将 stdout/stderr 丢弃，只记退出码：0 找到，44 未找到，其他值不确定。删除用 `security delete-generic-password -s <名称>`，同样抑制输出。不使用 `-w/-g`，不 dump。未知变体由用户在 Keychain Access 核对，报告未覆盖；不删共享其他 app 的存储。
+对已核实的精确 service 使用 `security find-generic-password -s <名称>`，程序将 stdout/stderr 丢弃，只记退出码：0 找到，44 未找到，其他值不确定。面板只提供打开钥匙串访问的入口，保留系统凭据，退出登录应在对应官方客户端完成。不使用 `-w/-g`，不 dump。未知变体由用户在 Keychain Access 核对，报告未覆盖；不删共享其他 app 的存储。
 
 扩展卸载成功后仍可能留物理目录及 `.obsolete`，后者只移除该扩展 key。关闭 VS Code 再运行 helper `editor-state`，包含 `state.vscdb.backup`；未关闭 IDE 可能重新写回状态。
 

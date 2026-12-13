@@ -7,6 +7,8 @@ import shutil
 from datetime import datetime, timezone
 
 import scopes
+import sources
+import expanded
 import projects
 import vault
 
@@ -113,9 +115,21 @@ SCANS = [
     ("uninstall", "code"),
     ("uninstall", "desktop"),
 ]
+for scope, (client, title, purpose, impact) in expanded.MODES.items():
+    SCANS.append((scope, client))
+    PURPOSE[scope] = purpose
+    level = "low" if scope == "third-party" else "medium" if scope in ("diagnostics", "preferences", "third-logs") else "high"
+    LABELS[scope] = title, title, level, impact
+
+GROUPED = {"diagnostics", "third-logs", "third-party", "third-login"} | expanded.SITE_MODES
 LIGHT = {"cache", "desktop-cache", "logs"}
-REMOVABLE = LIGHT | {"history", "desktop-state", "device-records"}
-EXCLUSIVE = {"reset", "uninstall", "env-reset"}
+RECOMMENDED = {"cache", "desktop-cache", "third-party"}
+REMOVABLE = LIGHT | {"history", "desktop-state", "device-records", "diagnostics", "preferences",
+                     "third-party", "desktop-web", "third-logs"}
+WHOLE = {"reset", "uninstall"}
+EXCLUSIVE = WHOLE | {"env-reset", "desktop-web"}
+# Only these already audited rows can be selected by the desktop leftovers shortcut.
+DESKTOP_REMAINS = {"desktop-cache", "desktop-state", "desktop-logs", "preferences", "diagnostics"}
 
 
 def checksum(data):
@@ -123,7 +137,7 @@ def checksum(data):
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-def freeze(raw, mode, product):
+def freeze(raw, mode, product, *, inventory_only=False):
     path = Path(raw["path"])
     info = path.lstat()
     entry = dict(
@@ -132,8 +146,13 @@ def freeze(raw, mode, product):
         product=product,
         identity=[info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns],
     )
+    if inventory_only and mode == "profile":
+        # Plain inventory never opens a credential file. Hash only when the user selects it.
+        entry["snapshot"] = dict(files=1, size=info.st_size, disk=info.st_blocks * 512
+                                 if hasattr(info, "st_blocks") else info.st_size, ctime=info.st_ctime_ns)
+        return entry
     entry["snapshot"] = vault.fingerprint(path)
-    if entry["snapshot"]["links"] and mode in LIGHT:
+    if entry["snapshot"]["links"] and (mode in LIGHT or mode in expanded.MODES):
         raise ValueError("可清理目录包含未知链接")
     if raw.get("keys"):
         entry["raw_hash"] = hashlib.sha256(path.read_bytes()).hexdigest()
@@ -151,13 +170,21 @@ def describe(ctx, mode, product, entries, blocked=False):
     }[risk]
     if mode == "desktop-state":
         advice = "先隔离或备份，以便恢复原来的窗口和检测状态。"
-    if mode == "account":
+    if mode == "account" or mode in expanded.FULL:
         advice = "必须完整备份，原件可能包含登录令牌。"
     if mode == "env-reset":
         advice = "可直接移除登录字段，或先完整备份到所选目录。"
     if mode in ("history", "device-records", "desktop-state"):
         advice = "建议先备份或隔离。直接删除后无法通过工具恢复。"
-    if mode in EXCLUSIVE:
+    if mode in WHOLE:
+        advice = "仅可单独处理。可先备份、隔离，或单独确认永久删除。"
+    if mode == "desktop-web":
+        advice = "可能影响登录和离线数据。建议先备份，永久删除后不可恢复。"
+        title += " · " + path.parent.name
+        display = "~/" + path.relative_to(ctx.home).as_posix()
+    elif mode in GROUPED:
+        display = f"{title} · {len(entries)} 个目标"
+    elif mode in EXCLUSIVE:
         name = {"code": "Claude Code", "desktop": "Claude 桌面版", "both": "Claude Code 和桌面版"}[
             product
         ]
@@ -171,7 +198,10 @@ def describe(ctx, mode, product, entries, blocked=False):
         display = f"~/{ctx.config.name}/projects/ · {len(entries)} 份记录"
     else:
         display = "~/" + path.relative_to(ctx.home).as_posix() if ctx.home in path.parents else str(path)
-        title = TITLES.get(path.name, title + " · " + path.name)
+        if mode == "profile":
+            title += " · " + path.name
+        else:
+            title = TITLES.get(path.name, title + " · " + path.name)
         if first.get("note"):
             detail += " " + first["note"]
     row = dict(
@@ -186,9 +216,11 @@ def describe(ctx, mode, product, entries, blocked=False):
         risk=risk,
         backup=advice,
         selectable=not blocked,
+        desktop_remnant=not blocked and all(e["kind"] in DESKTOP_REMAINS for e in entries),
+        permanent=None if blocked else "purge" if mode in WHOLE else "lean" if mode in REMOVABLE else None,
         keys=first.get("keys", []),
     )
-    if mode in EXCLUSIVE:
+    if mode in EXCLUSIVE or mode in GROUPED:
         row["targets"] = [
             "~/" + Path(e["path"]).relative_to(ctx.home).as_posix()
             if ctx.home in Path(e["path"]).parents
@@ -198,6 +230,7 @@ def describe(ctx, mode, product, entries, blocked=False):
     if mode == "env-reset":
         row["keep"] = ENV_KEEP
         row["manual"] = manual_steps(product)
+    if mode in ("env-reset", "third-login"):
         row["changes"] = [
             dict(path=target, keys=e["keys"]) for target, e in zip(row["targets"], entries)
         ]
@@ -214,20 +247,32 @@ def manual_steps(product):
 def audit(ctx, include_browser=False):
     items, warnings, catalog = [], [], {}
     shared = scopes.shared_consumers(ctx)
+    coverage = []
+    empty = []
     known = {}
     warnings.extend(shared)
     for mode, product in SCANS:
+        if mode in expanded.MAC_ONLY and ctx.system != "Darwin":
+            continue
+        start = len(items)
+        previous_warnings = len(warnings)
+        previous_empty = len(empty)
         try:
             raw, notices = ctx.candidates(mode, product)
         except (OSError, ValueError, RuntimeError) as exc:
             warnings.append(f"{mode} / {product} 无法检查 · {type(exc).__name__}")
+            coverage.append(dict(mode=mode, product=product, state="未核实", files=None))
             continue
         warnings.extend(notices)
         groups = {}
         conflicts = {}
-        blocked = bool(shared and mode in ("reset", "uninstall") and product == "code")
-        if mode == "env-reset":
+        blocked = mode in WHOLE and (
+            (bool(shared) and product == "code") or any(not w.startswith("INFO:") for w in notices)
+        )
+        exact_group = mode in ("env-reset", "third-login") or mode in expanded.SITE_MODES
+        if exact_group:
             blocked = bool(notices)
+        atomic = mode in WHOLE or exact_group
         for candidate in raw:
             if (
                 mode == "history"
@@ -247,20 +292,23 @@ def audit(ctx, include_browser=False):
                 entry = dict(
                     candidate, mode=mode, product=product, snapshot={"size": 0, "disk": 0, "files": 0}
                 )
-                groups.setdefault("bundle" if mode in EXCLUSIVE else key, []).append(entry)
+                groups.setdefault("bundle" if atomic else key, []).append(entry)
                 continue
             try:
                 if mode in ("reset", "uninstall") and key in known:
                     entry = dict(known[key], mode=mode, product=product, kind=candidate["kind"])
                 else:
-                    entry = freeze(candidate, mode, product)
+                    entry = freeze(candidate, mode, product, inventory_only=True)
                     if mode in ("reset", "uninstall"):
                         known[key] = entry
             except (OSError, ValueError, RuntimeError) as exc:
                 warnings.append(f"{mode} · 已跳过 {Path(candidate['path']).name} · {type(exc).__name__}")
-                blocked = blocked or mode in EXCLUSIVE
+                blocked = blocked or atomic
                 continue
-            bundle = mode in EXCLUSIVE or entry["kind"] == "transcript"
+            if not atomic and not entry["snapshot"]["files"]:
+                empty.append({"mode": mode, "name": TITLES.get(Path(key).name, LABELS[mode][1])})
+                continue
+            bundle = atomic or mode in GROUPED or entry["kind"] == "transcript"
             groups.setdefault("bundle" if bundle else entry["path"], []).append(entry)
         if mode == "env-reset" and not groups:
             items.append(
@@ -288,6 +336,9 @@ def audit(ctx, include_browser=False):
                 )
             )
         for group in groups.values():
+            if mode in expanded.SITE_MODES and not any(e["snapshot"]["files"] for e in group) and not conflicts:
+                empty.append({"mode": mode, "name": LABELS[mode][1]})
+                continue
             problems = [warning for e in group for warning in conflicts.get(e["path"], [])]
             disabled = blocked or bool(problems)
             row = describe(ctx, mode, product, group, disabled)
@@ -298,7 +349,20 @@ def audit(ctx, include_browser=False):
             items.append(row)
             if not disabled:
                 catalog[row["id"]] = group
-    profiles = scopes.browser(ctx) if include_browser else ["可单独运行 browser 检查 Chrome 资料。"]
+        new_rows = items[start:]
+        count = sum(i["files"] for i in new_rows if i["selectable"])
+        if any(not i["selectable"] for i in new_rows) and (mode != "env-reset" or raw):
+            state = "受保护或未核实"
+        elif len(warnings) > previous_warnings:
+            state = "部分未核实" if count else "未核实"
+        elif count:
+            state = "有可选项"
+        elif len(empty) > previous_empty:
+            state = "只有空目录"
+        else:
+            state = "未发现匹配项"
+        coverage.append(dict(mode=mode, product=product, state=state, files=count))
+    profiles = scopes.browser(ctx) if include_browser else ["尚未检查。可在「检查范围与保留项」中启用只读统计。"]
     for i, note in enumerate(profiles):
         items.append(
             dict(
@@ -319,7 +383,14 @@ def audit(ctx, include_browser=False):
                 disk=0,
             )
         )
+    inventory, gaps = expanded.inventory(ctx)
+    warnings.extend(gaps)
     result = dict(
+        inventory=inventory,
+        authentication=sources.inventory(ctx),
+        coverage=coverage,
+        empty=empty,
+        browser_scanned=include_browser,
         schema=2,
         created_at=datetime.now(timezone.utc).isoformat(),
         system=ctx.system,
@@ -330,7 +401,7 @@ def audit(ctx, include_browser=False):
         items=items,
         warnings=list(dict.fromkeys(warnings)),
         catalog=catalog,
-        protected=["项目源码与知识库", "系统钥匙串", "浏览器与其他应用", "第三方客户端"],
+        protected=["项目源码与知识库", "系统钥匙串", "外部浏览器与其他应用", "第三方工作区和未勾选的登录数据"],
     )
     result["audit_id"] = checksum(result)
     return result
@@ -343,13 +414,17 @@ def public(data):
 
 
 def check_strategy(modes, strategy):
+    if strategy == "purge":
+        if len(modes) != 1 or not modes <= WHOLE:
+            raise ValueError("整项永久删除仅用于单独确认的重置或卸载")
+        return
     if strategy == "direct":
         if modes != {"env-reset"}:
             raise ValueError("直接移除登录字段仅用于本地环境重置")
         return
     if strategy not in ("full", "lean", "quarantine"):
         raise ValueError("未知备份策略")
-    if modes & {"account", "env-reset"} and strategy != "full":
+    if modes & ({"account", "env-reset"} | expanded.FULL) and strategy != "full":
         raise ValueError("账号修改需要完整备份")
     if strategy == "lean" and not modes.issubset(REMOVABLE):
         raise ValueError("敏感数据请选择完整备份或隔离")
@@ -377,6 +452,15 @@ def choose(ctx, data, choice):
     entries = [e for key in ids for e in data["catalog"][key]]
     modes = {e["mode"] for e in entries}
     if modes & EXCLUSIVE and len(ids) != 1:
-        raise ValueError("重置和卸载需单独执行")
+        raise ValueError("重置、卸载或系统站点残留需单独执行")
     check_strategy(modes, choice["strategy"])
+    if "profile" in modes:
+        candidates = {e["path"]: e for e in ctx.candidates("profile", "code")[0]}
+        for i, entry in enumerate(entries):
+            if entry["mode"] != "profile":
+                continue
+            raw = candidates.get(entry["path"])
+            if not raw or entry != freeze(raw, "profile", "code", inventory_only=True):
+                raise ValueError("独立认证配置自扫描后已变化，请重新核实")
+            entries[i] = freeze(raw, "profile", "code")
     return entries

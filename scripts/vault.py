@@ -14,6 +14,7 @@ import tempfile
 from types import SimpleNamespace
 
 import scopes
+import expanded
 
 
 def _has_reparse(info):
@@ -190,7 +191,7 @@ def _allowed(home):
         allowed.update(scopes.allowed_targets(ctx, mode, product))
 
     def accepts(path):
-        if path in allowed or scopes.is_account_backup(ctx, path):
+        if path in allowed or scopes.is_account_backup(ctx, path) or expanded.restorable(ctx, path):
             return True
         if path.parent in extensions and re.match(r"anthropic\.claude-code-[0-9]", path.name):
             return True
